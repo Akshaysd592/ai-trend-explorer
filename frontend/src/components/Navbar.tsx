@@ -27,7 +27,7 @@ export const Navbar: React.FC = () => {
         setSyncStatusMessage(`Synced ${data.totalIngested} items!`);
         setTimeout(() => setSyncStatusMessage(null), 4000);
       },
-      onError: (err: any) => {
+      onError: () => {
         setSyncStatusMessage('Sync failed');
         setTimeout(() => setSyncStatusMessage(null), 4000);
       },
