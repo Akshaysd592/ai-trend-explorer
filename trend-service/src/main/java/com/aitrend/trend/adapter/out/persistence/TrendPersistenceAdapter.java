@@ -12,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -85,7 +86,47 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
 
     @Override
     public Trend save(Trend trend) {
-        TrendJpaEntity entity = toEntity(trend);
+        TrendJpaEntity entity;
+
+        if (trend.getId() != null) {
+            entity = toEntity(trend);
+        } else {
+            // Deduplicate during ingestion lookup by repositoryUrl or title
+            Optional<TrendJpaEntity> existingOpt = Optional.empty();
+            if (trend.getRepositoryUrl() != null && !trend.getRepositoryUrl().isBlank()) {
+                existingOpt = repository.findByRepositoryUrl(trend.getRepositoryUrl());
+            }
+            if (existingOpt.isEmpty() && trend.getTitle() != null && !trend.getTitle().isBlank()) {
+                existingOpt = repository.findByTitle(trend.getTitle());
+            }
+
+            if (existingOpt.isPresent()) {
+                TrendJpaEntity existing = existingOpt.get();
+                existing.setTitle(trend.getTitle());
+                existing.setDescription(trend.getDescription());
+                existing.setRepositoryUrl(trend.getRepositoryUrl());
+                existing.setSource(trend.getSource());
+                existing.setStars(trend.getStars());
+                existing.setForks(trend.getForks());
+                existing.setLanguage(trend.getLanguage());
+                existing.setTrendScore(trend.getTrendScore());
+                existing.setTopicsList(trend.getTopics());
+                existing.setUpdatedAt(LocalDateTime.now());
+
+                // Preserve existing AI metadata if available and new trend has none
+                if (trend.getAiCategory() != null && !trend.getAiCategory().isBlank()) {
+                    existing.setAiCategory(trend.getAiCategory());
+                }
+                if (trend.getAiSummary() != null && !trend.getAiSummary().isBlank()) {
+                    existing.setAiSummary(trend.getAiSummary());
+                }
+
+                entity = existing;
+            } else {
+                entity = toEntity(trend);
+            }
+        }
+
         TrendJpaEntity saved = repository.save(entity);
         return toDomain(saved);
     }
