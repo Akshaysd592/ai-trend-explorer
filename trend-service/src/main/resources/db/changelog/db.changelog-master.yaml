@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/changes/001-create-trends-schema.yaml
   - include:
       file: db/changelog/changes/002-insert-sample-trends.yaml
+  - include:
+      file: db/changelog/changes/003-deduplicate-and-unique-repository-url.yaml

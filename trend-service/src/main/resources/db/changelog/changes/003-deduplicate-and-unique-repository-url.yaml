@@ -1,0 +1,25 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-deduplicate-repository-url
+      author: ai-trend-team
+      comment: >
+        Remove duplicate trend rows that share the same repository_url, keeping
+        only the row with the lowest id (earliest ingested). Then add a UNIQUE
+        constraint so the application-level deduplication is enforced at the DB level.
+      changes:
+        - sql:
+            sql: >
+              DELETE FROM trends
+              WHERE id NOT IN (
+                SELECT MIN(id)
+                FROM trends
+                WHERE repository_url IS NOT NULL
+                  AND repository_url <> ''
+                GROUP BY repository_url
+              )
+              AND repository_url IS NOT NULL
+              AND repository_url <> '';
+        - addUniqueConstraint:
+            constraintName: uq_trends_repository_url
+            tableName: trends
+            columnNames: repository_url
