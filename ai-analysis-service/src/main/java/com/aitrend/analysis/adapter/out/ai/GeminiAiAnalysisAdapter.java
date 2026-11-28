@@ -31,7 +31,9 @@ public class GeminiAiAnalysisAdapter implements GeminiAiPort {
             RuleBasedCategorizer fallback
     ) {
         this.apiKey = apiKey;
-        this.model = model;
+        this.model = (model != null && model.startsWith("models/"))
+                ? model.substring("models/".length())
+                : model;
         this.fallback = fallback;
         this.objectMapper = new ObjectMapper();
         this.restClient = RestClient.builder()
