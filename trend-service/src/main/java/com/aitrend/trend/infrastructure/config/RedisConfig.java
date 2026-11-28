@@ -1,6 +1,9 @@
 package com.aitrend.trend.infrastructure.config;
 
+import com.aitrend.trend.application.port.in.PagedResult;
+import com.aitrend.trend.domain.model.Trend;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
@@ -17,10 +20,12 @@ import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 import java.time.Duration;
+import java.util.Map;
 
 /**
  * Redis cache configuration for trend-service.
@@ -56,8 +61,29 @@ public class RedisConfig implements CachingConfigurer {
                 )
                 .disableCachingNullValues();
 
+        // Typed serializer for "trends" cache (PagedResult<Trend> is a final record,
+        // so DefaultTyping.NON_FINAL omits @class and fails on GenericJackson2JsonRedisSerializer)
+        ObjectMapper trendsMapper = new ObjectMapper();
+        trendsMapper.registerModule(new JavaTimeModule());
+        trendsMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        JavaType pagedTrendsType = trendsMapper.getTypeFactory()
+                .constructParametricType(PagedResult.class, Trend.class);
+        Jackson2JsonRedisSerializer<PagedResult<Trend>> trendsSerializer =
+                new Jackson2JsonRedisSerializer<>(trendsMapper, pagedTrendsType);
+
+        RedisCacheConfiguration trendsCacheConfig = RedisCacheConfiguration.defaultCacheConfig()
+                .entryTtl(Duration.ofMinutes(5))
+                .serializeKeysWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer())
+                )
+                .serializeValuesWith(
+                        RedisSerializationContext.SerializationPair.fromSerializer(trendsSerializer)
+                )
+                .disableCachingNullValues();
+
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaultConfig)
+                .withInitialCacheConfigurations(Map.of("trends", trendsCacheConfig))
                 .build();
     }
 
