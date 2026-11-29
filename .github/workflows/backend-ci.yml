@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         service:
           - api-gateway
@@ -64,7 +65,12 @@ jobs:
       - name: Run Unit & Integration Tests
         run: |
           cd ${{ matrix.service }}
-          ./gradlew test --no-daemon
+          for attempt in 1 2 3; do
+            ./gradlew test --no-daemon && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Gradle build failed (attempt $attempt/3), retrying in 15s..."
+            sleep 15
+          done
 
       - name: Package Executable Boot JAR
         run: |

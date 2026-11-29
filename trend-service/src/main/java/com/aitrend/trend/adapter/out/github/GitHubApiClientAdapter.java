@@ -53,7 +53,7 @@ public class GitHubApiClientAdapter implements FetchGitHubTrendsPort {
         log.info("Fetching trending AI repositories from GitHub REST API...");
         try {
             Map<String, Object> response = restClient.get()
-                    .uri("/search/repositories?q=topic:ai+OR+topic:llm+OR+topic:machine-learning+OR+topic:deep-learning&sort=stars&order=desc&per_page=25")
+                    .uri("/search/repositories?q=topic:ai+stars:>1000&sort=stars&order=desc&per_page=25")
                     .retrieve()
                     .body(Map.class);
 
