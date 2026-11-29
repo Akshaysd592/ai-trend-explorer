@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/changes/002-insert-sample-trends.yaml
   - include:
       file: db/changelog/changes/003-deduplicate-and-unique-repository-url.yaml
+  - include:
+      file: db/changelog/changes/004-add-ai-analyzed-at.yaml

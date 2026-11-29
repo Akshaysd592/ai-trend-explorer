@@ -226,7 +226,7 @@ components:
       properties:
         type:
           type: string
-          example: https://api.aitrend.com/errors/bad-request
+          example: urn:ai-trend-explorer:error:bad-request
         title:
           type: string
           example: Validation failed

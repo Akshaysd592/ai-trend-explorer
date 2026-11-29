@@ -98,6 +98,7 @@ public class TrendApplicationService implements TrendUseCase {
                 aiCategory,
                 aiSummary,
                 existing.getCreatedAt(),
+                LocalDateTime.now(),
                 LocalDateTime.now()
         );
 

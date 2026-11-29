@@ -5,12 +5,15 @@ package com.aitrend.trend.application.port.in;
  */
 public interface RequestTrendAnalysisUseCase {
 
+    enum AnalysisRequestStatus {
+        QUEUED,
+        ALREADY_QUEUED,
+        ALREADY_ANALYZED
+    }
+
     /**
-     * Validates that the trend exists, acquires a distributed lock, and enqueues
-     * an AI analysis request event if not already queued.
-     *
-     * @param trendId the trend identifier
-     * @return true if a new analysis request was queued, false if one is already in progress
+     * Returns ALREADY_ANALYZED if fresh AI metadata exists (unless force=true).
+     * Otherwise acquires a distributed lock and enqueues an AI analysis request event.
      */
-    boolean requestAnalysis(Long trendId);
+    AnalysisRequestStatus requestAnalysis(Long trendId, boolean force);
 }

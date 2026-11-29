@@ -59,6 +59,9 @@ public class TrendJpaEntity {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    @Column(name = "ai_analyzed_at")
+    private LocalDateTime aiAnalyzedAt;
+
     public List<String> getTopicsList() {
         if (topicsCsv == null || topicsCsv.isBlank()) {
             return new ArrayList<>();

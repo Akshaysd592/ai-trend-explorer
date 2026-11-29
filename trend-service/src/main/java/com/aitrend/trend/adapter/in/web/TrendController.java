@@ -9,6 +9,8 @@ import com.aitrend.trend.infrastructure.openapi.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.ZoneOffset;
@@ -104,12 +106,30 @@ public class TrendController implements TrendsApi {
     }
 
     @PostMapping("/{id}/analyze")
-    public ResponseEntity<AnalyzeTrendResponse> requestTrendAnalysis(@PathVariable Long id) {
-        boolean queued = requestTrendAnalysisUseCase.requestAnalysis(id);
-        AnalyzeTrendResponse body = queued
-                ? new AnalyzeTrendResponse(id, "QUEUED", "AI analysis request queued")
-                : new AnalyzeTrendResponse(id, "ALREADY_QUEUED", "AI analysis already queued recently");
-        return ResponseEntity.accepted().body(body);
+    public ResponseEntity<AnalyzeTrendResponse> requestTrendAnalysis(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean force,
+            Authentication authentication
+    ) {
+        if (force) {
+            boolean isAdmin = authentication != null && authentication.getAuthorities().stream()
+                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+            if (!isAdmin) {
+                throw new AccessDeniedException("Only ADMIN users can force re-analysis");
+            }
+        }
+
+        RequestTrendAnalysisUseCase.AnalysisRequestStatus status =
+                requestTrendAnalysisUseCase.requestAnalysis(id, force);
+
+        return switch (status) {
+            case ALREADY_ANALYZED -> ResponseEntity.ok(
+                    new AnalyzeTrendResponse(id, "ALREADY_ANALYZED", "Using existing AI analysis (fresh within 24 hours)"));
+            case ALREADY_QUEUED -> ResponseEntity.accepted().body(
+                    new AnalyzeTrendResponse(id, "ALREADY_QUEUED", "AI analysis already queued recently"));
+            case QUEUED -> ResponseEntity.accepted().body(
+                    new AnalyzeTrendResponse(id, "QUEUED", "AI analysis request queued"));
+        };
     }
 
     @Override

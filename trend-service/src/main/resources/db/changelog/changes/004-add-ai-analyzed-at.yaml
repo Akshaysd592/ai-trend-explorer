@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-add-ai-analyzed-at
+      author: ai-trend-team
+      comment: >
+        Track when AI category/summary was last generated separately from updated_at
+        so daily ingestion updates (stars/forks) do not masquerade as fresh AI analysis.
+      changes:
+        - addColumn:
+            tableName: trends
+            columns:
+              - column:
+                  name: ai_analyzed_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: true
