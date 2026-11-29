@@ -130,6 +130,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_SECRET: ${JWT_SECRET}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-service-token-change-in-prod}
     depends_on:
       trend-postgres:
         condition: service_healthy
@@ -157,6 +158,7 @@ services:
       TREND_SERVICE_URL: http://trend-service:8081
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-service-token-change-in-prod}
     depends_on:
       kafka:
         condition: service_healthy
@@ -181,10 +183,15 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8082
       TREND_SERVICE_URL: http://trend-service:8081
       AI_ANALYSIS_SERVICE_URL: http://ai-analysis-service:8083
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     depends_on:
       auth-service:
         condition: service_healthy
       trend-service:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]

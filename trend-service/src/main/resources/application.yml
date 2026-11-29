@@ -60,6 +60,10 @@ app:
   kafka:
     topics:
       trend-ingested: ${KAFKA_TOPIC_TREND_INGESTED:ai.trends.ingested}
+      trend-analysis-requested: ${KAFKA_TOPIC_TREND_ANALYSIS_REQUESTED:ai.trends.analysis.requested}
+
+internal:
+  service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-service-token-change-in-prod}
 
 github:
   token: ${GITHUB_TOKEN:}
