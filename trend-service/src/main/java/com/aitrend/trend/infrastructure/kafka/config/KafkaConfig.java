@@ -25,6 +25,9 @@ public class KafkaConfig {
     @Value("${app.kafka.topics.trend-ingested:ai.trends.ingested}")
     private String trendIngestedTopic;
 
+    @Value("${app.kafka.topics.trend-analysis-requested:ai.trends.analysis.requested}")
+    private String trendAnalysisRequestedTopic;
+
     /**
      * Configures KafkaAdmin with fatalIfBrokerNotAvailable=false so that
      * application/tests start smoothly even if the Kafka cluster is temporarily offline.
@@ -46,6 +49,14 @@ public class KafkaConfig {
     @Bean
     public NewTopic trendIngestedTopic() {
         return TopicBuilder.name(trendIngestedTopic)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic trendAnalysisRequestedTopic() {
+        return TopicBuilder.name(trendAnalysisRequestedTopic)
                 .partitions(3)
                 .replicas(1)
                 .build();

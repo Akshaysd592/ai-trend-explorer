@@ -6,6 +6,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.annotation.EnableKafka;
 import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.core.KafkaOperations;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.util.backoff.FixedBackOff;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -25,5 +29,15 @@ public class KafkaConfig {
         admin.setFatalIfBrokerNotAvailable(false);
         admin.setAutoCreate(false);
         return admin;
+    }
+
+    /**
+     * Retries transient failures 3 times (2s apart) before routing failed messages
+     * to the Dead Letter Topic (<topic>.DLT).
+     */
+    @Bean
+    public DefaultErrorHandler kafkaErrorHandler(KafkaOperations<Object, Object> kafkaOperations) {
+        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(kafkaOperations);
+        return new DefaultErrorHandler(recoverer, new FixedBackOff(2000L, 3L));
     }
 }

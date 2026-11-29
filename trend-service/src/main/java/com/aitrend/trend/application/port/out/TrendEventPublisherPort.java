@@ -13,4 +13,11 @@ public interface TrendEventPublisherPort {
      * @param trend the persisted Trend domain entity
      */
     void publishTrendIngestedEvent(Trend trend);
+
+    /**
+     * Publishes an event requesting AI analysis for an existing trend.
+     *
+     * @param trend the persisted Trend domain entity
+     */
+    void publishTrendAnalysisRequestedEvent(Trend trend);
 }

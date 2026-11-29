@@ -14,20 +14,26 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * Security configuration for trend-service.
  *
  * Access Rules:
- * - GET   /api/v1/trends/**          -> Public (no auth required - frontend reads freely)
- * - PATCH /api/v1/trends/{id}/ai-metadata -> Public / Inter-service communication from ai-analysis-service
- * - POST  /api/v1/trends/ingest      -> Protected (requires valid JWT - admin operation)
- * - POST  /api/v1/trends             -> Protected (requires valid JWT)
- * - Swagger UI / actuator            -> Public
+ * - GET   /api/v1/trends/**               -> Public (catalog read)
+ * - POST  /api/v1/trends/ingest           -> ADMIN role only
+ * - PATCH /api/v1/trends/**               -> INTERNAL service role only (X-Internal-Service-Token)
+ * - POST  /api/v1/trends/{id}/analyze     -> Authenticated users
+ * - POST  /api/v1/trends                  -> Authenticated users
+ * - Swagger UI / actuator                 -> Public
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final InternalServiceAuthFilter internalServiceAuthFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            InternalServiceAuthFilter internalServiceAuthFilter
+    ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.internalServiceAuthFilter = internalServiceAuthFilter;
     }
 
     @Bean
@@ -56,18 +62,23 @@ public class SecurityConfig {
                 // Read trends — public (frontend displays without login)
                 .requestMatchers(HttpMethod.GET, "/api/v1/trends/**").permitAll()
 
-                // Inter-service update for AI metadata
-                .requestMatchers(HttpMethod.PATCH, "/api/v1/trends/**").permitAll()
+                // Inter-service update for AI metadata — internal service token only
+                .requestMatchers(HttpMethod.PATCH, "/api/v1/trends/**").hasRole("INTERNAL")
 
-                // Public live trend ingestion trigger (Frontend Sync button & startup runner)
-                .requestMatchers(HttpMethod.POST, "/api/v1/trends/ingest").permitAll()
+                // Ingestion trigger — ADMIN role only
+                .requestMatchers(HttpMethod.POST, "/api/v1/trends/ingest").hasRole("ADMIN")
+
+                // On-demand single-trend AI analysis — authenticated users
+                .requestMatchers(HttpMethod.POST, "/api/v1/trends/*/analyze").authenticated()
+
                 .requestMatchers(HttpMethod.POST, "/api/v1/trends").authenticated()
 
                 // Everything else — require auth
                 .anyRequest().authenticated()
             )
 
-            // Register JWT filter before Spring's UsernamePasswordAuthenticationFilter
+            // Register internal-service & JWT filters before UsernamePasswordAuthenticationFilter
+            .addFilterBefore(internalServiceAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

@@ -1,5 +1,6 @@
 package com.aitrend.trend.adapter.in.web;
 
+import com.aitrend.trend.adapter.in.web.dto.AnalyzeTrendResponse;
 import com.aitrend.trend.adapter.in.web.dto.UpdateAiMetadataRequest;
 import com.aitrend.trend.application.port.in.*;
 import com.aitrend.trend.domain.model.Trend;
@@ -19,10 +20,16 @@ public class TrendController implements TrendsApi {
 
     private final TrendUseCase trendUseCase;
     private final IngestTrendsUseCase ingestTrendsUseCase;
+    private final RequestTrendAnalysisUseCase requestTrendAnalysisUseCase;
 
-    public TrendController(TrendUseCase trendUseCase, IngestTrendsUseCase ingestTrendsUseCase) {
+    public TrendController(
+            TrendUseCase trendUseCase,
+            IngestTrendsUseCase ingestTrendsUseCase,
+            RequestTrendAnalysisUseCase requestTrendAnalysisUseCase
+    ) {
         this.trendUseCase = trendUseCase;
         this.ingestTrendsUseCase = ingestTrendsUseCase;
+        this.requestTrendAnalysisUseCase = requestTrendAnalysisUseCase;
     }
 
     @Override
@@ -94,6 +101,15 @@ public class TrendController implements TrendsApi {
     ) {
         Trend domain = trendUseCase.updateAiMetadata(id, request.aiCategory(), request.aiSummary());
         return ResponseEntity.ok(toResponseDto(domain));
+    }
+
+    @PostMapping("/{id}/analyze")
+    public ResponseEntity<AnalyzeTrendResponse> requestTrendAnalysis(@PathVariable Long id) {
+        boolean queued = requestTrendAnalysisUseCase.requestAnalysis(id);
+        AnalyzeTrendResponse body = queued
+                ? new AnalyzeTrendResponse(id, "QUEUED", "AI analysis request queued")
+                : new AnalyzeTrendResponse(id, "ALREADY_QUEUED", "AI analysis already queued recently");
+        return ResponseEntity.accepted().body(body);
     }
 
     @Override
