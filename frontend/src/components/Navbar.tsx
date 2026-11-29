@@ -19,6 +19,7 @@ export const Navbar: React.FC = () => {
   // Prevent hydration mismatch: auth state comes from localStorage (client-only).
   // Render auth-sensitive UI only after the component mounts on the client.
   const hasMounted = useHasMounted();
+  const isAdmin = Boolean(user?.roles?.includes('ROLE_ADMIN'));
 
   const handleSyncTrends = () => {
     setSyncStatusMessage(null);
@@ -59,8 +60,8 @@ export const Navbar: React.FC = () => {
 
         {/* Right side */}
         <div className="flex items-center space-x-3">
-          {/* Sync Live Trends Button — only for authenticated users, only after client mount */}
-          {hasMounted && isAuthenticated && (
+          {/* Sync Live Trends Button — only for ROLE_ADMIN users, only after client mount */}
+          {hasMounted && isAuthenticated && isAdmin && (
             <button
               onClick={handleSyncTrends}
               disabled={isSyncing}

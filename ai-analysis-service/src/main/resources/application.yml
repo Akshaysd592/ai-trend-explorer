@@ -1,9 +1,12 @@
 server:
   port: ${SERVER_PORT:${PORT:8083}}
+  shutdown: graceful
 
 spring:
   application:
     name: ai-analysis-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}

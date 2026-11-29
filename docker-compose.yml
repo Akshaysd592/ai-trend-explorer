@@ -185,6 +185,7 @@ services:
       AI_ANALYSIS_SERVICE_URL: http://ai-analysis-service:8083
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     depends_on:
       auth-service:

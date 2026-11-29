@@ -3,6 +3,20 @@ import { GetTrendsParams, PagedResult, Trend } from '@/types/trend';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
+function getAuthHeaders(): HeadersInit {
+  if (typeof window === 'undefined') {
+    return {};
+  }
+  const token = localStorage.getItem('accessToken');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export interface AnalyzeTrendResponse {
+  trendId: number;
+  status: 'QUEUED' | 'ALREADY_QUEUED' | 'ALREADY_ANALYZED';
+  message: string;
+}
+
 export async function fetchTrends(params: GetTrendsParams): Promise<PagedResult<Trend>> {
   const queryParams = new URLSearchParams();
 
@@ -47,11 +61,17 @@ export async function fetchTrendById(id: number | string): Promise<Trend> {
   return response.json();
 }
 
-export async function triggerAiAnalysis(id: number | string): Promise<any> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/analysis/trend/${id}`, {
+export async function triggerAiAnalysis(id: number | string): Promise<AnalyzeTrendResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/trends/${id}/analyze`, {
     method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+    },
   });
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Please sign in to request AI analysis');
+    }
     throw new Error(`AI Analysis request failed: ${response.statusText}`);
   }
   return response.json();
@@ -60,8 +80,14 @@ export async function triggerAiAnalysis(id: number | string): Promise<any> {
 export async function triggerLiveIngestion(): Promise<{ totalIngested: number; githubCount: number; huggingFaceCount: number }> {
   const response = await fetch(`${API_BASE_URL}/api/v1/trends/ingest`, {
     method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+    },
   });
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Admin privileges required to sync live trends');
+    }
     throw new Error(`Live trend ingestion failed: ${response.statusText}`);
   }
   return response.json();

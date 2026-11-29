@@ -1,9 +1,12 @@
 server:
   port: ${SERVER_PORT:${PORT:8080}}
+  shutdown: graceful
 
 spring:
   application:
     name: api-gateway
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
   data:
     redis:
@@ -87,3 +90,6 @@ management:
   endpoint:
     health:
       show-details: always
+
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250655368566D5970}

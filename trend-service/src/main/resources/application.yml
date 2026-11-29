@@ -1,15 +1,24 @@
 server:
   port: ${SERVER_PORT:${PORT:8081}}
+  shutdown: graceful
 
 spring:
   application:
     name: trend-service
-  
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${SPRING_DATASOURCE_HOST:localhost}:${SPRING_DATASOURCE_PORT:5433}/${SPRING_DATASOURCE_DB:trend_db}}
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1800000
 
   jpa:
     hibernate:

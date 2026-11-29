@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/changes/003-deduplicate-and-unique-repository-url.yaml
   - include:
       file: db/changelog/changes/004-add-ai-analyzed-at.yaml
+  - include:
+      file: db/changelog/changes/005-add-production-indexes.yaml

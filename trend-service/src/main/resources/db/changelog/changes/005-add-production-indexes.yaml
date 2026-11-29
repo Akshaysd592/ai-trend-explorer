@@ -1,0 +1,26 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-add-production-indexes
+      author: ai-trend-team
+      comment: >
+        Add indexes on language, trend_score, and ai_analyzed_at for fast
+        filtered queries and freshness lookups under 100k-user load.
+      changes:
+        - createIndex:
+            indexName: idx_trends_language
+            tableName: trends
+            columns:
+              - column:
+                  name: language
+        - createIndex:
+            indexName: idx_trends_score
+            tableName: trends
+            columns:
+              - column:
+                  name: trend_score
+        - createIndex:
+            indexName: idx_trends_ai_analyzed_at
+            tableName: trends
+            columns:
+              - column:
+                  name: ai_analyzed_at
