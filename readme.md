@@ -6,7 +6,6 @@ Enterprise Java Full Stack AI Trend Aggregator & Analyzer.
 
 ## 📑 Table of Contents
 
-- [Live Links](#-live-links)
 
 - [Overview](#-overview)
 - [System Architecture](#-system-architecture)
