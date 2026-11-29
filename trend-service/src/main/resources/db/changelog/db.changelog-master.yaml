@@ -9,3 +9,7 @@ databaseChangeLog:
       file: db/changelog/changes/004-add-ai-analyzed-at.yaml
   - include:
       file: db/changelog/changes/005-add-production-indexes.yaml
+  - include:
+      file: db/changelog/changes/006-enable-pgvector.yaml
+  - include:
+      file: db/changelog/changes/007-create-ai-document-chunks.yaml

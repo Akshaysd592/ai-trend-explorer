@@ -1,0 +1,164 @@
+import json
+import logging
+import re
+from enum import Enum
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.services import sql_analytics
+from app.services.llm_factory import LLMProvider, build_llm_provider
+
+logger = logging.getLogger(__name__)
+
+
+class QueryIntent(str, Enum):
+    SQL_ANALYTICS = "SQL_ANALYTICS"
+    RAG_KNOWLEDGE = "RAG_KNOWLEDGE"
+    HYBRID = "HYBRID"
+
+
+SYSTEM_PROMPT = (
+    "You are the AI Trend Explorer Intelligence Assistant. "
+    "Answer strictly using the provided structured trend records. "
+    "Never invent star counts, download numbers, or repository URLs. "
+    "Cite exact project titles and URLs from the context."
+)
+
+
+def classify_intent(question: str) -> QueryIntent:
+    """Deterministic fast intent router before invoking LLM orchestration."""
+    q = question.lower()
+    has_metric_signal = any(
+        kw in q
+        for kw in (
+            "top ",
+            "most stars",
+            "highest",
+            "trending",
+            "recent",
+            "latest",
+            "count",
+            "how many",
+            "compare",
+            "vs ",
+        )
+    )
+    has_knowledge_signal = any(
+        kw in q
+        for kw in (
+            "explain",
+            "capabilities",
+            "how does",
+            "similar to",
+            "recommend",
+            "suitable for",
+            "why",
+            "architecture",
+            "differ",
+        )
+    )
+    if has_metric_signal and has_knowledge_signal:
+        return QueryIntent.HYBRID
+    if has_metric_signal:
+        return QueryIntent.SQL_ANALYTICS
+    return QueryIntent.RAG_KNOWLEDGE
+
+
+def _extract_language(question: str) -> str | None:
+    for lang in ("python", "java", "go", "typescript", "javascript", "rust", "c++"):
+        if re.search(rf"\b{re.escape(lang)}\b", question.lower()):
+            return lang.capitalize() if lang != "c++" else "C++"
+    return None
+
+
+def _retrieve_structured_evidence(db: Session, question: str) -> list[dict[str, Any]]:
+    q = question.lower()
+    language = _extract_language(question)
+
+    if "hugging face" in q or "huggingface" in q or "model" in q:
+        return sql_analytics.get_trending_huggingface_models(db, limit=10)
+    if "recent" in q or "latest" in q or "newly added" in q:
+        return sql_analytics.get_recently_added_tools(db, limit=10)
+    if "compare" in q or " vs " in q:
+        tokens = [t.strip("?,.") for t in question.split() if len(t) > 2]
+        candidates = [
+            t for t in tokens
+            if t.lower() not in {"compare", "and", "the", "with", "based", "their", "for"}
+        ]
+        results = sql_analytics.compare_ai_frameworks(db, candidates[:4])
+        if results:
+            return results
+    if "github" in q or "stars" in q or "top " in q:
+        return sql_analytics.get_top_github_repositories(db, limit=10, language=language)
+
+    # Keyword search fallback across titles, descriptions, topics, and AI categories
+    keywords = [w.strip("?,.") for w in q.split() if len(w) > 3]
+    for kw in keywords[:3]:
+        rows = sql_analytics.search_projects_by_category(db, kw, limit=8)
+        if rows:
+            return rows
+    return sql_analytics.get_top_github_repositories(db, limit=5, language=language)
+
+
+async def answer_question(
+    db: Session,
+    question: str,
+    settings: Settings,
+    llm: LLMProvider | None = None,
+) -> dict[str, Any]:
+    intent = classify_intent(question)
+    rows = _retrieve_structured_evidence(db, question)
+
+    sources = [
+        {
+            "id": row["id"],
+            "title": row["title"],
+            "source": row["source"],
+            "repository_url": row["repository_url"],
+            "stars": row["stars"],
+            "trend_score": row["trend_score"],
+        }
+        for row in rows
+    ]
+
+    if not rows:
+        return {
+            "answer": "No matching trend records were found in the database for your question.",
+            "intent": intent.value,
+            "sources": [],
+            "data": [],
+        }
+
+    provider = llm or build_llm_provider(settings)
+    user_prompt = (
+        f"User question: {question}\n\n"
+        f"Intent: {intent.value}\n\n"
+        f"Grounded database records (JSON):\n{json.dumps(rows, indent=2)}"
+    )
+
+    try:
+        answer = await provider.generate(SYSTEM_PROMPT, user_prompt)
+        if not answer:
+            answer = _format_fallback_answer(rows)
+    except Exception as exc:
+        logger.warning("LLM generation failed (%s); returning deterministic summary.", exc)
+        answer = _format_fallback_answer(rows)
+
+    return {
+        "answer": answer,
+        "intent": intent.value,
+        "sources": sources,
+        "data": rows,
+    }
+
+
+def _format_fallback_answer(rows: list[dict[str, Any]]) -> str:
+    lines = ["Here are the matching trends from the database:"]
+    for row in rows[:5]:
+        lines.append(
+            f"- {row['title']} ({row['source']}, ★ {row['stars']}, score {row['trend_score']:.1f}): "
+            f"{row.get('ai_summary') or row.get('description') or ''}"
+        )
+    return "\n".join(lines)

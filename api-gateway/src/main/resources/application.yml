@@ -82,6 +82,17 @@ spring:
           filters:
             - RewritePath=/v3/api-docs/analysis(?<segment>/?.*), /v3/api-docs$\{segment}
 
+        - id: ai-intelligence-service
+          uri: ${AI_INTELLIGENCE_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/intelligence/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 3
+                redis-rate-limiter.burstCapacity: 10
+                redis-rate-limiter.requestedTokens: 1
+
 management:
   endpoints:
     web:

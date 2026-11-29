@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-enable-pgvector
+      author: ai-trend-team
+      dbms: postgresql
+      comment: >
+        Enable the pgvector extension in PostgreSQL for semantic embeddings
+        used by ai-intelligence-service (skipped on H2 in unit tests).
+      changes:
+        - sql:
+            sql: CREATE EXTENSION IF NOT EXISTS vector;
