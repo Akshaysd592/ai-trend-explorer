@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.security import verify_internal_service_token
 from app.db.session import get_db
-from app.services import query_router, sql_analytics
+from app.services import indexing_service, query_router, sql_analytics
 
 router = APIRouter()
 
@@ -60,6 +60,25 @@ async def chat_with_trends(
     settings: Settings = Depends(get_settings),
 ):
     return await query_router.answer_question(db=db, question=payload.question, settings=settings)
+
+
+@router.post(
+    "/api/v1/intelligence/index",
+    dependencies=[Depends(verify_internal_service_token)],
+    tags=["Indexing"],
+)
+async def index_trends(
+    trend_id: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=200, ge=1, le=1000),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    return await indexing_service.index_trend_chunks(
+        db=db,
+        settings=settings,
+        trend_id=trend_id,
+        limit=limit,
+    )
 
 
 @router.get(

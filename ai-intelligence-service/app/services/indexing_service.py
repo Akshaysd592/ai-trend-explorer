@@ -1,7 +1,9 @@
+from datetime import datetime
 import logging
 from typing import Any
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -89,16 +91,27 @@ async def index_trend_chunks(
                 existing.embedding = vector
                 chunks_updated += 1
             else:
-                db.add(
-                    AiDocumentChunk(
+                stmt = (
+                    pg_insert(AiDocumentChunk)
+                    .values(
                         trend_id=trend.id,
                         source_type=DEFAULT_SOURCE_TYPE,
                         chunk_index=chunk.chunk_index,
                         content=chunk.content,
                         content_hash=chunk.content_hash,
                         embedding=vector,
+                        created_at=datetime.utcnow(),
+                    )
+                    .on_conflict_do_update(
+                        index_elements=["trend_id", "source_type", "chunk_index"],
+                        set_={
+                            "content": chunk.content,
+                            "content_hash": chunk.content_hash,
+                            "embedding": vector,
+                        },
                     )
                 )
+                db.execute(stmt)
                 chunks_created += 1
 
         # Remove stale chunks if the document shrank

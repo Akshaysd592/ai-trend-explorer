@@ -7,7 +7,8 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.services import sql_analytics
+from app.services import indexing_service, sql_analytics
+from app.services.embedding_factory import EmbeddingProvider, build_embedding_provider
 from app.services.llm_factory import LLMProvider, build_llm_provider
 
 logger = logging.getLogger(__name__)
@@ -102,26 +103,56 @@ def _retrieve_structured_evidence(db: Session, question: str) -> list[dict[str, 
     return sql_analytics.get_top_github_repositories(db, limit=5, language=language)
 
 
+async def _retrieve_vector_evidence(
+    db: Session,
+    question: str,
+    settings: Settings,
+    embedder: EmbeddingProvider | None = None,
+) -> list[dict[str, Any]]:
+    try:
+        provider = embedder or build_embedding_provider(settings)
+        query_embedding = await provider.embed(question)
+        return indexing_service.search_similar_chunks(db, query_embedding, limit=6)
+    except Exception as exc:
+        logger.debug("Vector retrieval unavailable (%s); falling back to SQL evidence.", exc)
+        return []
+
+
 async def answer_question(
     db: Session,
     question: str,
     settings: Settings,
     llm: LLMProvider | None = None,
+    embedder: EmbeddingProvider | None = None,
 ) -> dict[str, Any]:
     intent = classify_intent(question)
-    rows = _retrieve_structured_evidence(db, question)
+    vector_rows: list[dict[str, Any]] = []
+    if intent in (QueryIntent.RAG_KNOWLEDGE, QueryIntent.HYBRID):
+        vector_rows = await _retrieve_vector_evidence(db, question, settings, embedder=embedder)
 
-    sources = [
-        {
-            "id": row["id"],
-            "title": row["title"],
-            "source": row["source"],
-            "repository_url": row["repository_url"],
-            "stars": row["stars"],
-            "trend_score": row["trend_score"],
-        }
-        for row in rows
-    ]
+    structured_rows = (
+        _retrieve_structured_evidence(db, question)
+        if intent in (QueryIntent.SQL_ANALYTICS, QueryIntent.HYBRID) or not vector_rows
+        else []
+    )
+    rows = vector_rows if vector_rows and intent == QueryIntent.RAG_KNOWLEDGE else (structured_rows or vector_rows)
+
+    seen_ids: set[int] = set()
+    sources = []
+    for row in [*vector_rows, *structured_rows]:
+        if row["id"] in seen_ids:
+            continue
+        seen_ids.add(row["id"])
+        sources.append(
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "source": row["source"],
+                "repository_url": row["repository_url"],
+                "stars": row["stars"],
+                "trend_score": row["trend_score"],
+            }
+        )
 
     if not rows:
         return {

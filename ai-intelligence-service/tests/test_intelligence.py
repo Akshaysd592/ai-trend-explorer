@@ -9,6 +9,7 @@ from app.db.models import TrendReadModel
 from app.db.session import get_db
 from app.main import app
 from app.services import query_router, sql_analytics
+from app.services.chunking import chunk_text_with_overlap
 
 
 def _create_test_session():
@@ -112,3 +113,18 @@ def test_health_and_chat_endpoints():
     finally:
         app.dependency_overrides.clear()
         db.close()
+
+
+def test_chunk_text_with_overlap():
+    text = " ".join(f"word{i}" for i in range(60))
+    chunks = chunk_text_with_overlap(text, chunk_size=100, chunk_overlap=25)
+    assert len(chunks) > 2
+    assert [c.chunk_index for c in chunks] == list(range(len(chunks)))
+    # Verify adjacent chunks share overlapping words
+    for prev, curr in zip(chunks, chunks[1:]):
+        prev_words = set(prev.content.split())
+        curr_words = set(curr.content.split())
+        assert prev_words & curr_words
+    # Verify deterministic hashing
+    chunks_again = chunk_text_with_overlap(text, chunk_size=100, chunk_overlap=25)
+    assert [c.content_hash for c in chunks] == [c.content_hash for c in chunks_again]
