@@ -70,6 +70,10 @@ app:
     topics:
       trend-ingested: ${KAFKA_TOPIC_TREND_INGESTED:ai.trends.ingested}
       trend-analysis-requested: ${KAFKA_TOPIC_TREND_ANALYSIS_REQUESTED:ai.trends.analysis.requested}
+      trend-indexing-requested: ${KAFKA_TOPIC_TREND_INDEXING_REQUESTED:ai.trends.indexing.requested}
+    outbox:
+      poll-interval-ms: ${KAFKA_OUTBOX_POLL_INTERVAL_MS:1000}
+      batch-size: ${KAFKA_OUTBOX_BATCH_SIZE:50}
 
 internal:
   service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-service-token-change-in-prod}

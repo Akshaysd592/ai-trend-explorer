@@ -35,8 +35,11 @@ public class HuggingFaceApiClientAdapter implements FetchHuggingFaceTrendsPort {
                     .retrieve()
                     .body(List.class);
 
-            if (response == null || response.isEmpty()) {
-                log.warn("Hugging Face API returned empty response list");
+            if (response == null) {
+                throw new IllegalStateException("Hugging Face API returned an empty response body");
+            }
+            if (response.isEmpty()) {
+                log.info("Hugging Face API returned a complete empty model list");
                 return List.of();
             }
 
@@ -74,7 +77,7 @@ public class HuggingFaceApiClientAdapter implements FetchHuggingFaceTrendsPort {
             return trends;
         } catch (Exception e) {
             log.error("Failed to fetch trends from Hugging Face API: {}", e.getMessage(), e);
-            return List.of();
+            throw new IllegalStateException("Failed to fetch trends from Hugging Face API", e);
         }
     }
 }

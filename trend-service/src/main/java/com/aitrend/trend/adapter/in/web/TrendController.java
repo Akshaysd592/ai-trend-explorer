@@ -43,13 +43,15 @@ public class TrendController implements TrendsApi {
             @RequestParam(defaultValue = "0") Integer page,
             @RequestParam(defaultValue = "20") Integer size,
             @RequestParam(defaultValue = "stars") String sortBy,
-            @RequestParam(defaultValue = "desc") String sortDir
+            @RequestParam(defaultValue = "desc") String sortDir,
+            @RequestParam(defaultValue = "false") Boolean includeArchived
     ) {
         com.aitrend.trend.domain.model.SourceType domainSource = source != null ?
                 com.aitrend.trend.domain.model.SourceType.valueOf(source.getValue()) : null;
 
         GetTrendsQuery query = new GetTrendsQuery(
-                domainSource, language, q, page != null ? page : 0, size != null ? size : 20, sortBy, sortDir
+                domainSource, language, q, page != null ? page : 0, size != null ? size : 20,
+                sortBy, sortDir, Boolean.TRUE.equals(includeArchived)
         );
         PagedResult<Trend> domainResult = trendUseCase.getTrends(query);
 
@@ -157,13 +159,18 @@ public class TrendController implements TrendsApi {
                 .topics(trend.getTopics())
                 .trendScore(trend.getTrendScore())
                 .aiCategory(trend.getAiCategory())
-                .aiSummary(trend.getAiSummary());
+                .aiSummary(trend.getAiSummary())
+                .trendStatus(TrendResponseDto.TrendStatusEnum.fromValue(trend.getTrendStatus().name()))
+                .lastSeenAt(trend.getLastSeenAt().atOffset(ZoneOffset.UTC));
 
         if (trend.getCreatedAt() != null) {
             dto.setCreatedAt(trend.getCreatedAt().atOffset(ZoneOffset.UTC));
         }
         if (trend.getUpdatedAt() != null) {
             dto.setUpdatedAt(trend.getUpdatedAt().atOffset(ZoneOffset.UTC));
+        }
+        if (trend.getArchivedAt() != null) {
+            dto.setArchivedAt(trend.getArchivedAt().atOffset(ZoneOffset.UTC));
         }
         return dto;
     }

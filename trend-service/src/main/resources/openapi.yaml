@@ -69,6 +69,13 @@ paths:
             type: string
             enum: [asc, desc]
             default: desc
+        - name: includeArchived
+          in: query
+          description: Include trends that have not appeared in the latest successful source snapshots
+          required: false
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           description: Paginated trend items
@@ -187,7 +194,6 @@ components:
         aiSummary:
           type: string
           example: High velocity repository simplifying local inferencing.
-
     TrendResponseDto:
       type: object
       properties:
@@ -230,6 +236,16 @@ components:
         aiSummary:
           type: string
           example: High velocity repository simplifying local inferencing.
+        trendStatus:
+          type: string
+          enum: [CURRENT, ARCHIVED]
+          example: CURRENT
+        lastSeenAt:
+          type: string
+          format: date-time
+        archivedAt:
+          type: string
+          format: date-time
         createdAt:
           type: string
           format: date-time

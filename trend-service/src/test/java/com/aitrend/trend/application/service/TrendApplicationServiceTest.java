@@ -3,6 +3,7 @@ package com.aitrend.trend.application.service;
 import com.aitrend.trend.application.port.in.CreateTrendCommand;
 import com.aitrend.trend.application.port.in.GetTrendsQuery;
 import com.aitrend.trend.application.port.in.PagedResult;
+import com.aitrend.trend.application.port.out.TrendEventPublisherPort;
 import com.aitrend.trend.application.port.out.TrendRepositoryPort;
 import com.aitrend.trend.domain.exception.TrendNotFoundException;
 import com.aitrend.trend.domain.model.SourceType;
@@ -29,11 +30,14 @@ class TrendApplicationServiceTest {
     @Mock
     private TrendRepositoryPort trendRepositoryPort;
 
+    @Mock
+    private TrendEventPublisherPort eventPublisher;
+
     private TrendApplicationService trendApplicationService;
 
     @BeforeEach
     void setUp() {
-        trendApplicationService = new TrendApplicationService(trendRepositoryPort);
+        trendApplicationService = new TrendApplicationService(trendRepositoryPort, eventPublisher);
     }
 
     @Test
@@ -91,5 +95,6 @@ class TrendApplicationServiceTest {
 
         assertThat(result.getId()).isEqualTo(2L);
         assertThat(result.getTitle()).isEqualTo("vllm-project/vllm");
+        verify(eventPublisher).publishTrendIndexRequestedEvent(2L);
     }
 }

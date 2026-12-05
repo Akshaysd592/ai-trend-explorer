@@ -20,4 +20,11 @@ public interface TrendEventPublisherPort {
      * @param trend the persisted Trend domain entity
      */
     void publishTrendAnalysisRequestedEvent(Trend trend);
+
+    /**
+     * Records a request to refresh the semantic index for a trend.
+     *
+     * @param trendId the persisted trend identifier
+     */
+    void publishTrendIndexRequestedEvent(Long trendId);
 }
