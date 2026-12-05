@@ -113,12 +113,15 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
                 existing.setTopicsList(trend.getTopics());
                 existing.setUpdatedAt(LocalDateTime.now());
 
-                // Preserve existing AI metadata if available and new trend has none
+                // Preserve existing AI metadata & timestamp if new trend has none
                 if (trend.getAiCategory() != null && !trend.getAiCategory().isBlank()) {
                     existing.setAiCategory(trend.getAiCategory());
                 }
                 if (trend.getAiSummary() != null && !trend.getAiSummary().isBlank()) {
                     existing.setAiSummary(trend.getAiSummary());
+                }
+                if (trend.getAiAnalyzedAt() != null) {
+                    existing.setAiAnalyzedAt(trend.getAiAnalyzedAt());
                 }
 
                 entity = existing;
@@ -146,7 +149,8 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
                 entity.getAiCategory(),
                 entity.getAiSummary(),
                 entity.getCreatedAt(),
-                entity.getUpdatedAt()
+                entity.getUpdatedAt(),
+                entity.getAiAnalyzedAt()
         );
     }
 
@@ -165,6 +169,7 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
                 .aiSummary(domain.getAiSummary())
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
+                .aiAnalyzedAt(domain.getAiAnalyzedAt())
                 .build();
 
         entity.setTopicsList(domain.getTopics());

@@ -22,17 +22,29 @@ public class KafkaTrendEventProducerAdapter implements TrendEventPublisherPort {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final String trendIngestedTopic;
+    private final String trendAnalysisRequestedTopic;
 
     public KafkaTrendEventProducerAdapter(
             KafkaTemplate<String, Object> kafkaTemplate,
-            @Value("${app.kafka.topics.trend-ingested:ai.trends.ingested}") String trendIngestedTopic
+            @Value("${app.kafka.topics.trend-ingested:ai.trends.ingested}") String trendIngestedTopic,
+            @Value("${app.kafka.topics.trend-analysis-requested:ai.trends.analysis.requested}") String trendAnalysisRequestedTopic
     ) {
         this.kafkaTemplate = kafkaTemplate;
         this.trendIngestedTopic = trendIngestedTopic;
+        this.trendAnalysisRequestedTopic = trendAnalysisRequestedTopic;
     }
 
     @Override
     public void publishTrendIngestedEvent(Trend trend) {
+        sendEvent(trendIngestedTopic, trend);
+    }
+
+    @Override
+    public void publishTrendAnalysisRequestedEvent(Trend trend) {
+        sendEvent(trendAnalysisRequestedTopic, trend);
+    }
+
+    private void sendEvent(String topic, Trend trend) {
         TrendIngestedEvent event = new TrendIngestedEvent(
                 trend.getId(),
                 trend.getTitle(),
@@ -51,9 +63,9 @@ public class KafkaTrendEventProducerAdapter implements TrendEventPublisherPort {
 
         try {
             log.info("Publishing TrendIngestedEvent to Kafka topic '{}' with key '{}' for '{}'",
-                    trendIngestedTopic, messageKey, trend.getTitle());
+                    topic, messageKey, trend.getTitle());
 
-            kafkaTemplate.send(trendIngestedTopic, messageKey, event)
+            kafkaTemplate.send(topic, messageKey, event)
                     .whenComplete((result, ex) -> {
                         if (ex != null) {
                             log.error("Failed to deliver Kafka event for trend '{}': {}",

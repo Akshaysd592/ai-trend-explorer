@@ -8,6 +8,7 @@ import com.aitrend.trend.application.port.out.TrendRepositoryPort;
 import com.aitrend.trend.domain.exception.TrendNotFoundException;
 import com.aitrend.trend.domain.model.Trend;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,7 @@ public class TrendApplicationService implements TrendUseCase {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = "trendById", key = "#id")
     public Trend getTrendById(Long id) {
         return trendRepositoryPort.findById(id)
                 .orElseThrow(() -> new TrendNotFoundException(id));
@@ -74,10 +76,10 @@ public class TrendApplicationService implements TrendUseCase {
 
     /**
      * Updates AI metadata (category & summary) for an existing trend entity,
-     * and evicts the Redis trend cache to reflect enriched data immediately.
+     * and updates the single-item cache in-place without thrashing the paginated "trends" cache.
      */
     @Override
-    @CacheEvict(value = "trends", allEntries = true)
+    @CachePut(value = "trendById", key = "#id")
     public Trend updateAiMetadata(Long id, String aiCategory, String aiSummary) {
         Trend existing = trendRepositoryPort.findById(id)
                 .orElseThrow(() -> new TrendNotFoundException(id));
@@ -96,6 +98,7 @@ public class TrendApplicationService implements TrendUseCase {
                 aiCategory,
                 aiSummary,
                 existing.getCreatedAt(),
+                LocalDateTime.now(),
                 LocalDateTime.now()
         );
 

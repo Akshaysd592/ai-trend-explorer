@@ -1,5 +1,6 @@
 package com.aitrend.trend.adapter.in.web;
 
+import com.aitrend.trend.adapter.in.web.dto.AnalyzeTrendResponse;
 import com.aitrend.trend.adapter.in.web.dto.UpdateAiMetadataRequest;
 import com.aitrend.trend.application.port.in.*;
 import com.aitrend.trend.domain.model.Trend;
@@ -8,6 +9,8 @@ import com.aitrend.trend.infrastructure.openapi.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.ZoneOffset;
@@ -19,10 +22,16 @@ public class TrendController implements TrendsApi {
 
     private final TrendUseCase trendUseCase;
     private final IngestTrendsUseCase ingestTrendsUseCase;
+    private final RequestTrendAnalysisUseCase requestTrendAnalysisUseCase;
 
-    public TrendController(TrendUseCase trendUseCase, IngestTrendsUseCase ingestTrendsUseCase) {
+    public TrendController(
+            TrendUseCase trendUseCase,
+            IngestTrendsUseCase ingestTrendsUseCase,
+            RequestTrendAnalysisUseCase requestTrendAnalysisUseCase
+    ) {
         this.trendUseCase = trendUseCase;
         this.ingestTrendsUseCase = ingestTrendsUseCase;
+        this.requestTrendAnalysisUseCase = requestTrendAnalysisUseCase;
     }
 
     @Override
@@ -94,6 +103,33 @@ public class TrendController implements TrendsApi {
     ) {
         Trend domain = trendUseCase.updateAiMetadata(id, request.aiCategory(), request.aiSummary());
         return ResponseEntity.ok(toResponseDto(domain));
+    }
+
+    @PostMapping("/{id}/analyze")
+    public ResponseEntity<AnalyzeTrendResponse> requestTrendAnalysis(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean force,
+            Authentication authentication
+    ) {
+        if (force) {
+            boolean isAdmin = authentication != null && authentication.getAuthorities().stream()
+                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+            if (!isAdmin) {
+                throw new AccessDeniedException("Only ADMIN users can force re-analysis");
+            }
+        }
+
+        RequestTrendAnalysisUseCase.AnalysisRequestStatus status =
+                requestTrendAnalysisUseCase.requestAnalysis(id, force);
+
+        return switch (status) {
+            case ALREADY_ANALYZED -> ResponseEntity.ok(
+                    new AnalyzeTrendResponse(id, "ALREADY_ANALYZED", "Using existing AI analysis (fresh within 24 hours)"));
+            case ALREADY_QUEUED -> ResponseEntity.accepted().body(
+                    new AnalyzeTrendResponse(id, "ALREADY_QUEUED", "AI analysis already queued recently"));
+            case QUEUED -> ResponseEntity.accepted().body(
+                    new AnalyzeTrendResponse(id, "QUEUED", "AI analysis request queued"));
+        };
     }
 
     @Override

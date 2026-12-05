@@ -3,6 +3,7 @@ package com.aitrend.trend.domain.model;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +23,27 @@ public class Trend {
     private final String aiSummary;
     private final LocalDateTime createdAt;
     private final LocalDateTime updatedAt;
+    private final LocalDateTime aiAnalyzedAt;
+
+    public Trend(
+            Long id,
+            String title,
+            String description,
+            String repositoryUrl,
+            SourceType source,
+            Integer stars,
+            Integer forks,
+            String language,
+            List<String> topics,
+            Double trendScore,
+            String aiCategory,
+            String aiSummary,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
+        this(id, title, description, repositoryUrl, source, stars, forks, language,
+                topics, trendScore, aiCategory, aiSummary, createdAt, updatedAt, null);
+    }
 
     @JsonCreator
     public Trend(
@@ -38,7 +60,8 @@ public class Trend {
             @JsonProperty("aiCategory") String aiCategory,
             @JsonProperty("aiSummary") String aiSummary,
             @JsonProperty("createdAt") LocalDateTime createdAt,
-            @JsonProperty("updatedAt") LocalDateTime updatedAt
+            @JsonProperty("updatedAt") LocalDateTime updatedAt,
+            @JsonProperty("aiAnalyzedAt") LocalDateTime aiAnalyzedAt
     ) {
         this.id = id;
         this.title = Objects.requireNonNull(title, "Title cannot be null");
@@ -54,6 +77,7 @@ public class Trend {
         this.aiSummary = aiSummary;
         this.createdAt = createdAt != null ? createdAt : LocalDateTime.now();
         this.updatedAt = updatedAt != null ? updatedAt : LocalDateTime.now();
+        this.aiAnalyzedAt = aiAnalyzedAt;
     }
 
     public Long getId() { return id; }
@@ -70,6 +94,17 @@ public class Trend {
     public String getAiSummary() { return aiSummary; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public LocalDateTime getAiAnalyzedAt() { return aiAnalyzedAt; }
+
+    /**
+     * Returns true when AI metadata is populated and was generated within maxAge.
+     */
+    public boolean hasFreshAiAnalysis(Duration maxAge) {
+        return aiCategory != null && !aiCategory.isBlank()
+                && aiSummary != null && !aiSummary.isBlank()
+                && aiAnalyzedAt != null
+                && aiAnalyzedAt.isAfter(LocalDateTime.now().minus(maxAge));
+    }
 
     @Override
     public boolean equals(Object o) {

@@ -25,7 +25,7 @@ public class GlobalExceptionHandler {
         log.warn("User conflict: {}", ex.getMessage());
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problemDetail.setTitle("User Conflict");
-        problemDetail.setType(URI.create("https://api.aitrend.com/errors/user-conflict"));
+        problemDetail.setType(URI.create("urn:ai-trend-explorer:error:user-conflict"));
         problemDetail.setProperty("timestamp", Instant.now());
         return problemDetail;
     }
@@ -35,7 +35,7 @@ public class GlobalExceptionHandler {
         log.warn("Authentication failed: {}", ex.getMessage());
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
         problemDetail.setTitle("Authentication Failed");
-        problemDetail.setType(URI.create("https://api.aitrend.com/errors/unauthorized"));
+        problemDetail.setType(URI.create("urn:ai-trend-explorer:error:unauthorized"));
         problemDetail.setProperty("timestamp", Instant.now());
         return problemDetail;
     }
@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
         log.warn("Validation failed: {}", ex.getMessage());
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Validation failed");
         problemDetail.setTitle("Invalid Payload");
-        problemDetail.setType(URI.create("https://api.aitrend.com/errors/bad-request"));
+        problemDetail.setType(URI.create("urn:ai-trend-explorer:error:bad-request"));
         problemDetail.setProperty("timestamp", Instant.now());
 
         Map<String, String> errors = new HashMap<>();
@@ -64,7 +64,7 @@ public class GlobalExceptionHandler {
                 ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred"
         );
         problemDetail.setTitle("Internal Server Error");
-        problemDetail.setType(URI.create("https://api.aitrend.com/errors/internal-error"));
+        problemDetail.setType(URI.create("urn:ai-trend-explorer:error:internal-error"));
         problemDetail.setProperty("timestamp", Instant.now());
         return problemDetail;
     }

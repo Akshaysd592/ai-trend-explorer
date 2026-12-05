@@ -20,30 +20,24 @@ public class KafkaTrendIngestedConsumer {
     }
 
     @KafkaListener(
-            topics = "${app.kafka.topics.trend-ingested:ai.trends.ingested}",
+            topics = "${app.kafka.topics.trend-analysis-requested:ai.trends.analysis.requested}",
             groupId = "${spring.kafka.consumer.group-id:ai-analysis-group}"
     )
     public void handleTrendIngested(TrendIngestedEvent event) {
-        log.info("ai-analysis-service consumed TrendIngestedEvent for trend id: {}, title: '{}'",
+        log.info("ai-analysis-service consumed analysis request for trend id: {}, title: '{}'",
                 event.trendId(), event.title());
 
-        try {
-            TrendAnalysisRequest request = new TrendAnalysisRequest(
-                    event.trendId(),
-                    event.title(),
-                    event.description(),
-                    event.repositoryUrl(),
-                    event.language(),
-                    event.topics(),
-                    event.stars(),
-                    event.forks()
-            );
+        TrendAnalysisRequest request = new TrendAnalysisRequest(
+                event.trendId(),
+                event.title(),
+                event.description(),
+                event.repositoryUrl(),
+                event.language(),
+                event.topics(),
+                event.stars(),
+                event.forks()
+        );
 
-            analyzeTrendUseCase.processAndDispatchAnalysis(request);
-
-        } catch (Exception e) {
-            log.error("ai-analysis-service failed processing trend id: {}: {}",
-                    event.trendId(), e.getMessage(), e);
-        }
+        analyzeTrendUseCase.processAndDispatchAnalysis(request);
     }
 }

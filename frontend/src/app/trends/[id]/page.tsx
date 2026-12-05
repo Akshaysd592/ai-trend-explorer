@@ -33,6 +33,25 @@ export default function TrendDetailsPage({ params }: TrendDetailsPageProps) {
   const { mutate: runAnalysis, isPending: isAnalyzing } = useAnalyzeTrend();
 
   const [copied, setCopied] = React.useState(false);
+  const [analysisFeedback, setAnalysisFeedback] = React.useState<string | null>(null);
+
+  const handleRunAnalysis = () => {
+    if (!trend) return;
+    setAnalysisFeedback(null);
+    runAnalysis(trend.id, {
+      onSuccess: (res) => {
+        setAnalysisFeedback(res.message);
+        if (res.status === 'QUEUED') {
+          setTimeout(() => refetch(), 2500);
+        }
+        setTimeout(() => setAnalysisFeedback(null), 5000);
+      },
+      onError: (err) => {
+        setAnalysisFeedback((err as Error)?.message || 'AI analysis request failed');
+        setTimeout(() => setAnalysisFeedback(null), 5000);
+      },
+    });
+  };
 
   const handleShare = () => {
     if (typeof window !== 'undefined') {
@@ -250,7 +269,7 @@ export default function TrendDetailsPage({ params }: TrendDetailsPageProps) {
                 </div>
 
                 <button
-                  onClick={() => runAnalysis(trend.id)}
+                  onClick={handleRunAnalysis}
                   disabled={isAnalyzing}
                   className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-purple-950/60 hover:bg-purple-900/60 border border-purple-700/60 rounded-xl text-xs font-semibold text-purple-300 disabled:opacity-50 transition-colors"
                 >
@@ -258,6 +277,12 @@ export default function TrendDetailsPage({ params }: TrendDetailsPageProps) {
                   <span>{isAnalyzing ? 'Analyzing...' : 'Re-run AI Analysis'}</span>
                 </button>
               </div>
+
+              {analysisFeedback && (
+                <div className="px-4 py-2.5 rounded-xl bg-cyan-950/50 border border-cyan-800/60 text-xs text-cyan-300 font-medium">
+                  {analysisFeedback}
+                </div>
+              )}
 
               {/* AI Category */}
               {trend.aiCategory && (

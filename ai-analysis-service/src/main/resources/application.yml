@@ -1,9 +1,12 @@
 server:
   port: ${SERVER_PORT:${PORT:8083}}
+  shutdown: graceful
 
 spring:
   application:
     name: ai-analysis-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -18,9 +21,11 @@ spring:
     consumer:
       group-id: ai-analysis-group
       auto-offset-reset: earliest
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: "*"
         spring.json.use.type.headers: false
         spring.json.value.default.type: com.aitrend.analysis.adapter.in.kafka.dto.TrendIngestedEvent
@@ -28,9 +33,12 @@ spring:
 app:
   kafka:
     topics:
-      trend-ingested: ${KAFKA_TOPIC_TREND_INGESTED:ai.trends.ingested}
+      trend-analysis-requested: ${KAFKA_TOPIC_TREND_ANALYSIS_REQUESTED:ai.trends.analysis.requested}
   trend-service:
     url: ${TREND_SERVICE_URL:http://localhost:8081}
+
+internal:
+  service-token: ${INTERNAL_SERVICE_TOKEN:dev-internal-service-token-change-in-prod}
 
 gemini:
   api-key: ${GEMINI_API_KEY:}
