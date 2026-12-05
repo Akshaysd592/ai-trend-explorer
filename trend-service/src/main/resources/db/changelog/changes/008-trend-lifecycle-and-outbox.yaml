@@ -1,0 +1,153 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-add-trend-lifecycle
+      author: ai-trend-team
+      changes:
+        - addColumn:
+            tableName: trends
+            columns:
+              - column:
+                  name: trend_status
+                  type: VARCHAR(20)
+                  defaultValue: CURRENT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_seen_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: archived_at
+                  type: TIMESTAMP
+        - createIndex:
+            indexName: idx_trends_status_source_last_seen
+            tableName: trends
+            columns:
+              - column:
+                  name: trend_status
+              - column:
+                  name: source
+              - column:
+                  name: last_seen_at
+
+  - changeSet:
+      id: 008-create-trend-ingestion-runs
+      author: ai-trend-team
+      changes:
+        - createTable:
+            tableName: trend_ingestion_runs
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: source
+                  type: VARCHAR(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: started_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: completed_at
+                  type: TIMESTAMP
+              - column:
+                  name: failure_message
+                  type: VARCHAR(2000)
+        - createIndex:
+            indexName: idx_ingestion_runs_source_status_started
+            tableName: trend_ingestion_runs
+            columns:
+              - column:
+                  name: source
+              - column:
+                  name: status
+              - column:
+                  name: started_at
+
+  - changeSet:
+      id: 008-create-kafka-outbox
+      author: ai-trend-team
+      changes:
+        - createTable:
+            tableName: kafka_outbox_events
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: topic
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_type
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: message_key
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payload
+                  type: TEXT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: published_at
+                  type: TIMESTAMP
+              - column:
+                  name: attempt_count
+                  type: INT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: next_attempt_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_error
+                  type: TEXT
+              - column:
+                  name: dead_lettered_at
+                  type: TIMESTAMP
+        - createIndex:
+            indexName: idx_kafka_outbox_pending
+            tableName: kafka_outbox_events
+            columns:
+              - column:
+                  name: published_at
+              - column:
+                  name: dead_lettered_at
+              - column:
+                  name: next_attempt_at
+              - column:
+                  name: created_at

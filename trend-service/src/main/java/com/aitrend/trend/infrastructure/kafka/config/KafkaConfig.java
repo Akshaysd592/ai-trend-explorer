@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.annotation.EnableKafka;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -17,6 +18,7 @@ import java.util.Map;
  */
 @Configuration
 @EnableKafka
+@EnableScheduling
 public class KafkaConfig {
 
     @Value("${spring.kafka.bootstrap-servers:localhost:9092}")
@@ -27,6 +29,9 @@ public class KafkaConfig {
 
     @Value("${app.kafka.topics.trend-analysis-requested:ai.trends.analysis.requested}")
     private String trendAnalysisRequestedTopic;
+
+    @Value("${app.kafka.topics.trend-indexing-requested:ai.trends.indexing.requested}")
+    private String trendIndexingRequestedTopic;
 
     /**
      * Configures KafkaAdmin with fatalIfBrokerNotAvailable=false so that
@@ -57,6 +62,30 @@ public class KafkaConfig {
     @Bean
     public NewTopic trendAnalysisRequestedTopic() {
         return TopicBuilder.name(trendAnalysisRequestedTopic)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic trendIndexingRequestedTopic() {
+        return TopicBuilder.name(trendIndexingRequestedTopic)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic trendIngestedDeadLetterTopic() {
+        return TopicBuilder.name(trendIngestedTopic + ".DLT")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic trendIndexingRequestedDeadLetterTopic() {
+        return TopicBuilder.name(trendIndexingRequestedTopic + ".DLT")
                 .partitions(3)
                 .replicas(1)
                 .build();

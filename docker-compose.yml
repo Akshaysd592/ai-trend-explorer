@@ -202,6 +202,36 @@ services:
       retries: 5
       start_period: 20s
 
+  ai-indexer-worker:
+    build:
+      context: ./ai-intelligence-service
+      dockerfile: Dockerfile
+    container_name: ai_indexer_worker
+    command: ["python", "-m", "app.indexer_worker"]
+    restart: unless-stopped
+    networks: [ai_trend_network]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@trend-postgres:5432/${POSTGRES_DB:-trend_db}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_GROUP_ID: ai-intelligence-indexer-group
+      KAFKA_TOPICS: ai.trends.ingested,ai.trends.indexing.requested
+      KAFKA_MAX_RETRIES: 5
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
+      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-768}
+      EMBEDDING_TIMEOUT_SECONDS: ${EMBEDDING_TIMEOUT_SECONDS:-30}
+      CHUNK_SIZE: ${CHUNK_SIZE:-600}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-120}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    depends_on:
+      trend-postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   api-gateway:
     build:
       context: ./api-gateway
