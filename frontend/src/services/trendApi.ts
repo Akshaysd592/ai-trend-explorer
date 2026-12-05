@@ -17,6 +17,43 @@ export interface AnalyzeTrendResponse {
   message: string;
 }
 
+export interface IntelligenceSource {
+  id: number;
+  title: string;
+  source: string;
+  repository_url?: string | null;
+  stars: number;
+  trend_score: number;
+  trend_status: 'CURRENT' | 'ARCHIVED';
+  last_seen_at?: string | null;
+  archived_at?: string | null;
+}
+
+export interface IntelligenceAnswer {
+  answer: string;
+  intent: string;
+  sources: IntelligenceSource[];
+}
+
+export async function askIntelligence(
+  question: string,
+  includeArchived: boolean
+): Promise<IntelligenceAnswer> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/intelligence/chat`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify({ question, include_archived: includeArchived }),
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(detail || `Intelligence request failed: ${response.statusText}`);
+  }
+  return response.json();
+}
+
 export async function fetchTrends(params: GetTrendsParams): Promise<PagedResult<Trend>> {
   const queryParams = new URLSearchParams();
 
@@ -40,6 +77,9 @@ export async function fetchTrends(params: GetTrendsParams): Promise<PagedResult<
   }
   if (params.sortDir) {
     queryParams.append('sortDir', params.sortDir);
+  }
+  if (params.includeArchived) {
+    queryParams.append('includeArchived', 'true');
   }
 
   const response = await fetch(`${API_BASE_URL}/api/v1/trends?${queryParams.toString()}`);
