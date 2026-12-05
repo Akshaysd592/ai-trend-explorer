@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,6 +42,11 @@ class Settings(BaseSettings):
     chunk_overlap: int = 120
 
     llm_timeout_seconds: float = 90.0
+
+    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_group_id: str = "ai-intelligence-indexer-group"
+    kafka_topics: str = "ai.trends.ingested,ai.trends.indexing.requested"
+    kafka_max_retries: int = Field(default=5, ge=1)
 
     model_config = SettingsConfigDict(
         env_file=".env",

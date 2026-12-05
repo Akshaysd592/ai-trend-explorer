@@ -137,6 +137,7 @@ def search_similar_chunks(
     db: Session,
     query_embedding: list[float],
     limit: int = 6,
+    include_archived: bool = False,
 ) -> list[dict[str, Any]]:
     """Run pgvector cosine similarity search joined with live trend metadata."""
     distance_expr = AiDocumentChunk.embedding.cosine_distance(query_embedding).label("distance")
@@ -146,6 +147,8 @@ def search_similar_chunks(
         .order_by(distance_expr.asc())
         .limit(limit)
     )
+    if not include_archived:
+        stmt = stmt.where(TrendReadModel.trend_status == "CURRENT")
     rows = db.execute(stmt).all()
     return [
         {
@@ -157,6 +160,9 @@ def search_similar_chunks(
             "forks": trend.forks,
             "language": trend.language,
             "trend_score": trend.trend_score,
+            "trend_status": trend.trend_status,
+            "last_seen_at": trend.last_seen_at,
+            "archived_at": trend.archived_at,
             "ai_category": trend.ai_category,
             "ai_summary": trend.ai_summary,
             "chunk_index": chunk.chunk_index,
