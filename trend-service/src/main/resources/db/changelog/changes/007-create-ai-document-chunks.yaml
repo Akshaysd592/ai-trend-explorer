@@ -1,0 +1,33 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-create-ai-document-chunks
+      author: ai-trend-team
+      dbms: postgresql
+      comment: >
+        Create ai_document_chunks table with pgvector embedding column and HNSW
+        cosine index for semantic RAG search in ai-intelligence-service.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE IF NOT EXISTS ai_document_chunks (
+                id BIGSERIAL PRIMARY KEY,
+                trend_id BIGINT NOT NULL,
+                source_type VARCHAR(50) NOT NULL,
+                chunk_index INTEGER NOT NULL DEFAULT 0,
+                content TEXT NOT NULL,
+                content_hash VARCHAR(64) NOT NULL,
+                embedding vector(768) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+              );
+
+              CREATE INDEX IF NOT EXISTS idx_ai_chunks_trend_id
+                ON ai_document_chunks (trend_id);
+
+              CREATE INDEX IF NOT EXISTS idx_ai_chunks_content_hash
+                ON ai_document_chunks (content_hash);
+
+              CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_chunks_trend_source_idx
+                ON ai_document_chunks (trend_id, source_type, chunk_index);
+
+              CREATE INDEX IF NOT EXISTS idx_ai_chunks_embedding_hnsw
+                ON ai_document_chunks USING hnsw (embedding vector_cosine_ops);

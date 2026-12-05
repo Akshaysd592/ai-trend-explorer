@@ -1,0 +1,234 @@
+import json
+import logging
+import re
+from enum import Enum
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.services import indexing_service, sql_analytics
+from app.services.embedding_factory import EmbeddingProvider, build_embedding_provider
+from app.services.llm_factory import LLMProvider, build_llm_provider
+
+logger = logging.getLogger(__name__)
+
+
+class QueryIntent(str, Enum):
+    CONVERSATIONAL = "CONVERSATIONAL"
+    SQL_ANALYTICS = "SQL_ANALYTICS"
+    RAG_KNOWLEDGE = "RAG_KNOWLEDGE"
+    HYBRID = "HYBRID"
+
+
+MIN_VECTOR_SIMILARITY = 0.48
+
+
+SYSTEM_PROMPT = (
+    "You are the AI Trend Explorer Intelligence Assistant. "
+    "Answer strictly using the provided structured trend records. "
+    "Never invent star counts, download numbers, or repository URLs. "
+    "Cite exact project titles and URLs from the context."
+)
+
+
+def classify_intent(question: str) -> QueryIntent:
+    """Deterministic fast intent router before invoking LLM orchestration."""
+    q = question.strip().lower()
+    if any(
+        phrase in q
+        for phrase in (
+            "who are you",
+            "what are you",
+            "what can you do",
+            "how can you help",
+        )
+    ) or q in {"hi", "hello", "hey", "help"}:
+        return QueryIntent.CONVERSATIONAL
+
+    has_metric_signal = any(
+        kw in q
+        for kw in (
+            "top ",
+            "most stars",
+            "highest",
+            "trending",
+            "recent",
+            "latest",
+            "count",
+            "how many",
+            "compare",
+            "vs ",
+        )
+    )
+    has_knowledge_signal = any(
+        kw in q
+        for kw in (
+            "explain",
+            "capabilities",
+            "how does",
+            "similar to",
+            "recommend",
+            "suitable for",
+            "why",
+            "architecture",
+            "differ",
+        )
+    )
+    if has_metric_signal and has_knowledge_signal:
+        return QueryIntent.HYBRID
+    if has_metric_signal:
+        return QueryIntent.SQL_ANALYTICS
+    return QueryIntent.RAG_KNOWLEDGE
+
+
+def _extract_language(question: str) -> str | None:
+    for lang in ("python", "java", "go", "typescript", "javascript", "rust", "c++"):
+        if re.search(rf"\b{re.escape(lang)}\b", question.lower()):
+            return lang.capitalize() if lang != "c++" else "C++"
+    return None
+
+
+def _retrieve_structured_evidence(db: Session, question: str) -> list[dict[str, Any]]:
+    q = question.lower()
+    language = _extract_language(question)
+
+    if "hugging face" in q or "huggingface" in q or "model" in q:
+        return sql_analytics.get_trending_huggingface_models(db, limit=10)
+    if "recent" in q or "latest" in q or "newly added" in q:
+        return sql_analytics.get_recently_added_tools(db, limit=10)
+    if "compare" in q or " vs " in q:
+        tokens = [t.strip("?,.") for t in question.split() if len(t) > 2]
+        candidates = [
+            t for t in tokens
+            if t.lower() not in {"compare", "and", "the", "with", "based", "their", "for"}
+        ]
+        results = sql_analytics.compare_ai_frameworks(db, candidates[:4])
+        if results:
+            return results
+    if "github" in q or "stars" in q or "top " in q:
+        return sql_analytics.get_top_github_repositories(db, limit=10, language=language)
+
+    # Keyword search fallback across titles, descriptions, topics, and AI categories
+    keywords = [w.strip("?,.") for w in q.split() if len(w) > 3]
+    for kw in keywords[:3]:
+        rows = sql_analytics.search_projects_by_category(db, kw, limit=8)
+        if rows:
+            return rows
+    return sql_analytics.get_top_github_repositories(db, limit=5, language=language)
+
+
+async def _retrieve_vector_evidence(
+    db: Session,
+    question: str,
+    settings: Settings,
+    embedder: EmbeddingProvider | None = None,
+) -> list[dict[str, Any]]:
+    try:
+        provider = embedder or build_embedding_provider(settings)
+        query_embedding = await provider.embed(question)
+        matches = indexing_service.search_similar_chunks(db, query_embedding, limit=6)
+        return [m for m in matches if m["similarity"] >= MIN_VECTOR_SIMILARITY]
+    except Exception as exc:
+        logger.debug("Vector retrieval unavailable (%s: %s); falling back to SQL evidence.", type(exc).__name__, exc)
+        return []
+
+
+async def answer_question(
+    db: Session,
+    question: str,
+    settings: Settings,
+    llm: LLMProvider | None = None,
+    embedder: EmbeddingProvider | None = None,
+) -> dict[str, Any]:
+    intent = classify_intent(question)
+    if intent == QueryIntent.CONVERSATIONAL:
+        return {
+            "answer": (
+                "I am the AI Trend Explorer Intelligence Assistant. "
+                "Ask me about trending GitHub AI repositories, Hugging Face models, "
+                "star/momentum comparisons, or semantic search across indexed AI projects."
+            ),
+            "intent": intent.value,
+            "sources": [],
+            "data": [],
+        }
+    vector_rows: list[dict[str, Any]] = []
+    if intent in (QueryIntent.RAG_KNOWLEDGE, QueryIntent.HYBRID):
+        vector_rows = await _retrieve_vector_evidence(db, question, settings, embedder=embedder)
+
+    structured_rows = (
+        _retrieve_structured_evidence(db, question)
+        if intent in (QueryIntent.SQL_ANALYTICS, QueryIntent.HYBRID) or not vector_rows
+        else []
+    )
+    rows = vector_rows if vector_rows and intent == QueryIntent.RAG_KNOWLEDGE else (structured_rows or vector_rows)
+
+    seen_ids: set[int] = set()
+    sources = []
+    for row in [*vector_rows, *structured_rows]:
+        if row["id"] in seen_ids:
+            continue
+        seen_ids.add(row["id"])
+        sources.append(
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "source": row["source"],
+                "repository_url": row["repository_url"],
+                "stars": row["stars"],
+                "trend_score": row["trend_score"],
+            }
+        )
+
+    if not rows:
+        return {
+            "answer": "No matching trend records were found in the database for your question.",
+            "intent": intent.value,
+            "sources": [],
+            "data": [],
+        }
+
+    compact_rows = [
+        {
+            "title": row["title"],
+            "source": row["source"],
+            "stars": row["stars"],
+            "trend_score": round(float(row["trend_score"]), 2),
+            "category": row.get("ai_category"),
+            "url": row.get("repository_url"),
+            "summary": (row.get("ai_summary") or row.get("description") or row.get("chunk_content") or "")[:240],
+        }
+        for row in rows[:5]
+    ]
+    provider = llm or build_llm_provider(settings)
+    user_prompt = (
+        f"User question: {question}\n\n"
+        f"Intent: {intent.value}\n\n"
+        f"Grounded database records (JSON):\n{json.dumps(compact_rows)}"
+    )
+
+    try:
+        answer = await provider.generate(SYSTEM_PROMPT, user_prompt)
+        if not answer:
+            answer = _format_fallback_answer(rows)
+    except Exception as exc:
+        logger.warning("LLM generation failed (%s: %s); returning deterministic summary.", type(exc).__name__, exc)
+        answer = _format_fallback_answer(rows)
+
+    return {
+        "answer": answer,
+        "intent": intent.value,
+        "sources": sources,
+        "data": rows,
+    }
+
+
+def _format_fallback_answer(rows: list[dict[str, Any]]) -> str:
+    lines = ["Here are the matching trends from the database:"]
+    for row in rows[:5]:
+        lines.append(
+            f"- {row['title']} ({row['source']}, ★ {row['stars']}, score {row['trend_score']:.1f}): "
+            f"{row.get('ai_summary') or row.get('description') or ''}"
+        )
+    return "\n".join(lines)
