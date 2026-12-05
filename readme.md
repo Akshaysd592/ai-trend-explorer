@@ -2,11 +2,29 @@
 
 Enterprise Java Full Stack AI Trend Aggregator & Analyzer.
 
+## 🖼️ UI Preview
+
+<p align="center">
+  <img src="frontend/public/home-nav-dashboard.png" alt="AI Trend Explorer home dashboard" width="100%">
+</p>
+<p align="center">
+  <img src="frontend/public/trend-image-details.png" alt="AI trend detail and analysis" width="70%">
+</p>
+<p align="center">
+  <img src="frontend/public/home-ai-chat.png" alt="AI trend assistant and trend cards" width="70%">
+</p>
+<p align="center">
+  <img src="frontend/public/home-ai-chat-2.png" alt="AI trend assistant follow-up view" width="70%">
+</p>
+
+
+
 ---
 
 ## 📑 Table of Contents
 
 
+- [UI Preview](#-ui-preview)
 - [Overview](#-overview)
 - [System Architecture](#-system-architecture)
 - [Event-Driven Ingestion & AI Pipeline](#-event-driven-ingestion--ai-pipeline)
