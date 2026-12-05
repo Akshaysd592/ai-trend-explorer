@@ -15,9 +15,13 @@ logger = logging.getLogger(__name__)
 
 
 class QueryIntent(str, Enum):
+    CONVERSATIONAL = "CONVERSATIONAL"
     SQL_ANALYTICS = "SQL_ANALYTICS"
     RAG_KNOWLEDGE = "RAG_KNOWLEDGE"
     HYBRID = "HYBRID"
+
+
+MIN_VECTOR_SIMILARITY = 0.48
 
 
 SYSTEM_PROMPT = (
@@ -30,7 +34,18 @@ SYSTEM_PROMPT = (
 
 def classify_intent(question: str) -> QueryIntent:
     """Deterministic fast intent router before invoking LLM orchestration."""
-    q = question.lower()
+    q = question.strip().lower()
+    if any(
+        phrase in q
+        for phrase in (
+            "who are you",
+            "what are you",
+            "what can you do",
+            "how can you help",
+        )
+    ) or q in {"hi", "hello", "hey", "help"}:
+        return QueryIntent.CONVERSATIONAL
+
     has_metric_signal = any(
         kw in q
         for kw in (
@@ -112,9 +127,10 @@ async def _retrieve_vector_evidence(
     try:
         provider = embedder or build_embedding_provider(settings)
         query_embedding = await provider.embed(question)
-        return indexing_service.search_similar_chunks(db, query_embedding, limit=6)
+        matches = indexing_service.search_similar_chunks(db, query_embedding, limit=6)
+        return [m for m in matches if m["similarity"] >= MIN_VECTOR_SIMILARITY]
     except Exception as exc:
-        logger.debug("Vector retrieval unavailable (%s); falling back to SQL evidence.", exc)
+        logger.debug("Vector retrieval unavailable (%s: %s); falling back to SQL evidence.", type(exc).__name__, exc)
         return []
 
 
@@ -126,6 +142,17 @@ async def answer_question(
     embedder: EmbeddingProvider | None = None,
 ) -> dict[str, Any]:
     intent = classify_intent(question)
+    if intent == QueryIntent.CONVERSATIONAL:
+        return {
+            "answer": (
+                "I am the AI Trend Explorer Intelligence Assistant. "
+                "Ask me about trending GitHub AI repositories, Hugging Face models, "
+                "star/momentum comparisons, or semantic search across indexed AI projects."
+            ),
+            "intent": intent.value,
+            "sources": [],
+            "data": [],
+        }
     vector_rows: list[dict[str, Any]] = []
     if intent in (QueryIntent.RAG_KNOWLEDGE, QueryIntent.HYBRID):
         vector_rows = await _retrieve_vector_evidence(db, question, settings, embedder=embedder)
@@ -162,11 +189,23 @@ async def answer_question(
             "data": [],
         }
 
+    compact_rows = [
+        {
+            "title": row["title"],
+            "source": row["source"],
+            "stars": row["stars"],
+            "trend_score": round(float(row["trend_score"]), 2),
+            "category": row.get("ai_category"),
+            "url": row.get("repository_url"),
+            "summary": (row.get("ai_summary") or row.get("description") or row.get("chunk_content") or "")[:240],
+        }
+        for row in rows[:5]
+    ]
     provider = llm or build_llm_provider(settings)
     user_prompt = (
         f"User question: {question}\n\n"
         f"Intent: {intent.value}\n\n"
-        f"Grounded database records (JSON):\n{json.dumps(rows, indent=2)}"
+        f"Grounded database records (JSON):\n{json.dumps(compact_rows)}"
     )
 
     try:
@@ -174,7 +213,7 @@ async def answer_question(
         if not answer:
             answer = _format_fallback_answer(rows)
     except Exception as exc:
-        logger.warning("LLM generation failed (%s); returning deterministic summary.", exc)
+        logger.warning("LLM generation failed (%s: %s); returning deterministic summary.", type(exc).__name__, exc)
         answer = _format_fallback_answer(rows)
 
     return {

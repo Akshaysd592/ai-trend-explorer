@@ -22,6 +22,7 @@ class OllamaLLMProvider:
                 {"role": "user", "content": user_prompt},
             ],
             "stream": False,
+            "think": False,
         }
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.post(f"{self.base_url}/api/chat", json=payload)

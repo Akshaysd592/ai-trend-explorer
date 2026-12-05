@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     chunk_size: int = 600
     chunk_overlap: int = 120
 
-    llm_timeout_seconds: float = 30.0
+    llm_timeout_seconds: float = 90.0
 
     model_config = SettingsConfigDict(
         env_file=".env",
