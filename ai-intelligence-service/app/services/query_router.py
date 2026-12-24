@@ -28,7 +28,8 @@ SYSTEM_PROMPT = (
     "You are the AI Trend Explorer Intelligence Assistant. "
     "Answer strictly using the provided structured trend records. "
     "Never invent star counts, download numbers, or repository URLs. "
-    "Cite exact project titles and URLs from the context."
+    "Cite exact project titles and URLs from the context. "
+    "If a record is archived, describe it as a past trend rather than a current trend."
 )
 
 
@@ -89,33 +90,47 @@ def _extract_language(question: str) -> str | None:
     return None
 
 
-def _retrieve_structured_evidence(db: Session, question: str) -> list[dict[str, Any]]:
+def _retrieve_structured_evidence(
+    db: Session,
+    question: str,
+    include_archived: bool = False,
+) -> list[dict[str, Any]]:
     q = question.lower()
     language = _extract_language(question)
 
     if "hugging face" in q or "huggingface" in q or "model" in q:
-        return sql_analytics.get_trending_huggingface_models(db, limit=10)
+        return sql_analytics.get_trending_huggingface_models(
+            db, limit=10, include_archived=include_archived
+        )
     if "recent" in q or "latest" in q or "newly added" in q:
-        return sql_analytics.get_recently_added_tools(db, limit=10)
+        return sql_analytics.get_recently_added_tools(db, limit=10, include_archived=include_archived)
     if "compare" in q or " vs " in q:
         tokens = [t.strip("?,.") for t in question.split() if len(t) > 2]
         candidates = [
             t for t in tokens
             if t.lower() not in {"compare", "and", "the", "with", "based", "their", "for"}
         ]
-        results = sql_analytics.compare_ai_frameworks(db, candidates[:4])
+        results = sql_analytics.compare_ai_frameworks(
+            db, candidates[:4], include_archived=include_archived
+        )
         if results:
             return results
     if "github" in q or "stars" in q or "top " in q:
-        return sql_analytics.get_top_github_repositories(db, limit=10, language=language)
+        return sql_analytics.get_top_github_repositories(
+            db, limit=10, language=language, include_archived=include_archived
+        )
 
     # Keyword search fallback across titles, descriptions, topics, and AI categories
     keywords = [w.strip("?,.") for w in q.split() if len(w) > 3]
     for kw in keywords[:3]:
-        rows = sql_analytics.search_projects_by_category(db, kw, limit=8)
+        rows = sql_analytics.search_projects_by_category(
+            db, kw, limit=8, include_archived=include_archived
+        )
         if rows:
             return rows
-    return sql_analytics.get_top_github_repositories(db, limit=5, language=language)
+    return sql_analytics.get_top_github_repositories(
+        db, limit=5, language=language, include_archived=include_archived
+    )
 
 
 async def _retrieve_vector_evidence(
@@ -123,11 +138,14 @@ async def _retrieve_vector_evidence(
     question: str,
     settings: Settings,
     embedder: EmbeddingProvider | None = None,
+    include_archived: bool = False,
 ) -> list[dict[str, Any]]:
     try:
         provider = embedder or build_embedding_provider(settings)
         query_embedding = await provider.embed(question)
-        matches = indexing_service.search_similar_chunks(db, query_embedding, limit=6)
+        matches = indexing_service.search_similar_chunks(
+            db, query_embedding, limit=6, include_archived=include_archived
+        )
         return [m for m in matches if m["similarity"] >= MIN_VECTOR_SIMILARITY]
     except Exception as exc:
         logger.debug("Vector retrieval unavailable (%s: %s); falling back to SQL evidence.", type(exc).__name__, exc)
@@ -140,6 +158,7 @@ async def answer_question(
     settings: Settings,
     llm: LLMProvider | None = None,
     embedder: EmbeddingProvider | None = None,
+    include_archived: bool = False,
 ) -> dict[str, Any]:
     intent = classify_intent(question)
     if intent == QueryIntent.CONVERSATIONAL:
@@ -155,10 +174,16 @@ async def answer_question(
         }
     vector_rows: list[dict[str, Any]] = []
     if intent in (QueryIntent.RAG_KNOWLEDGE, QueryIntent.HYBRID):
-        vector_rows = await _retrieve_vector_evidence(db, question, settings, embedder=embedder)
+        vector_rows = await _retrieve_vector_evidence(
+            db,
+            question,
+            settings,
+            embedder=embedder,
+            include_archived=include_archived,
+        )
 
     structured_rows = (
-        _retrieve_structured_evidence(db, question)
+        _retrieve_structured_evidence(db, question, include_archived=include_archived)
         if intent in (QueryIntent.SQL_ANALYTICS, QueryIntent.HYBRID) or not vector_rows
         else []
     )
@@ -178,6 +203,9 @@ async def answer_question(
                 "repository_url": row["repository_url"],
                 "stars": row["stars"],
                 "trend_score": row["trend_score"],
+                "trend_status": row.get("trend_status", "CURRENT"),
+                "last_seen_at": row.get("last_seen_at"),
+                "archived_at": row.get("archived_at"),
             }
         )
 
@@ -195,6 +223,8 @@ async def answer_question(
             "source": row["source"],
             "stars": row["stars"],
             "trend_score": round(float(row["trend_score"]), 2),
+            "trend_status": row.get("trend_status", "CURRENT"),
+            "last_seen_at": str(row.get("last_seen_at") or ""),
             "category": row.get("ai_category"),
             "url": row.get("repository_url"),
             "summary": (row.get("ai_summary") or row.get("description") or row.get("chunk_content") or "")[:240],
@@ -228,7 +258,8 @@ def _format_fallback_answer(rows: list[dict[str, Any]]) -> str:
     lines = ["Here are the matching trends from the database:"]
     for row in rows[:5]:
         lines.append(
-            f"- {row['title']} ({row['source']}, ★ {row['stars']}, score {row['trend_score']:.1f}): "
+            f"- {row['title']} ({row['source']}, {row.get('trend_status', 'CURRENT')}, "
+            f"★ {row['stars']}, score {row['trend_score']:.1f}): "
             f"{row.get('ai_summary') or row.get('description') or ''}"
         )
     return "\n".join(lines)

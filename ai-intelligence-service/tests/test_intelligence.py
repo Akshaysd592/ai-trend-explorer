@@ -1,4 +1,5 @@
 from datetime import datetime
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
@@ -7,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings
 from app.db.models import TrendReadModel
 from app.db.session import get_db
+from app.indexer_worker import _index_event
 from app.main import app
 from app.services import query_router, sql_analytics
 from app.services.chunking import chunk_text_with_overlap
@@ -56,6 +58,24 @@ def _create_test_session():
             created_at=now,
             updated_at=now,
         ),
+        TrendReadModel(
+            id=3,
+            title="old-ai/repo",
+            description="Archived AI repository",
+            repository_url="https://github.com/old-ai/repo",
+            source="GITHUB",
+            stars=5000,
+            forks=200,
+            language="Python",
+            topics_csv="archive,ai",
+            trend_score=40.0,
+            ai_category="Archived",
+            ai_summary="Previously trending repository.",
+            trend_status="ARCHIVED",
+            created_at=now,
+            updated_at=now,
+            archived_at=now,
+        ),
     ])
     db.commit()
     return db
@@ -72,6 +92,10 @@ def test_sql_analytics_queries():
     repos = sql_analytics.get_top_github_repositories(db, limit=5)
     assert len(repos) == 1
     assert repos[0]["title"] == "ollama/ollama"
+
+    current_repos = sql_analytics.get_top_github_repositories(db, limit=5, include_archived=True)
+    assert len(current_repos) == 2
+    assert {row["trend_status"] for row in current_repos} == {"CURRENT", "ARCHIVED"}
 
     models = sql_analytics.get_trending_huggingface_models(db, limit=5)
     assert len(models) == 1
@@ -101,6 +125,16 @@ def test_health_and_chat_endpoints():
         assert top_res.status_code == 200
         assert top_res.json()["items"][0]["title"] == "ollama/ollama"
 
+        historical_res = client.get(
+            "/api/v1/intelligence/analytics/top-repos?limit=5&include_archived=true"
+        )
+        assert historical_res.status_code == 200
+        assert len(historical_res.json()["items"]) == 2
+        assert {item["trend_status"] for item in historical_res.json()["items"]} == {
+            "CURRENT",
+            "ARCHIVED",
+        }
+
         # Chat falls back deterministically when Ollama is not running in unit test
         chat_res = client.post(
             "/api/v1/intelligence/chat",
@@ -128,3 +162,10 @@ def test_chunk_text_with_overlap():
     # Verify deterministic hashing
     chunks_again = chunk_text_with_overlap(text, chunk_size=100, chunk_overlap=25)
     assert [c.content_hash for c in chunks] == [c.content_hash for c in chunks_again]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trend_id", [None, 0, -1, True, "1"])
+async def test_index_event_rejects_invalid_trend_id(trend_id):
+    with pytest.raises(ValueError, match="positive integer trendId"):
+        await _index_event({"trendId": trend_id})

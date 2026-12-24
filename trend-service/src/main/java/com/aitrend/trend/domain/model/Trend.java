@@ -24,6 +24,9 @@ public class Trend {
     private final LocalDateTime createdAt;
     private final LocalDateTime updatedAt;
     private final LocalDateTime aiAnalyzedAt;
+    private final TrendStatus trendStatus;
+    private final LocalDateTime lastSeenAt;
+    private final LocalDateTime archivedAt;
 
     public Trend(
             Long id,
@@ -42,7 +45,30 @@ public class Trend {
             LocalDateTime updatedAt
     ) {
         this(id, title, description, repositoryUrl, source, stars, forks, language,
-                topics, trendScore, aiCategory, aiSummary, createdAt, updatedAt, null);
+                topics, trendScore, aiCategory, aiSummary, createdAt, updatedAt, null,
+                TrendStatus.CURRENT, null, null);
+    }
+
+    public Trend(
+            Long id,
+            String title,
+            String description,
+            String repositoryUrl,
+            SourceType source,
+            Integer stars,
+            Integer forks,
+            String language,
+            List<String> topics,
+            Double trendScore,
+            String aiCategory,
+            String aiSummary,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt,
+            LocalDateTime aiAnalyzedAt
+    ) {
+        this(id, title, description, repositoryUrl, source, stars, forks, language,
+                topics, trendScore, aiCategory, aiSummary, createdAt, updatedAt, aiAnalyzedAt,
+                TrendStatus.CURRENT, null, null);
     }
 
     @JsonCreator
@@ -61,7 +87,10 @@ public class Trend {
             @JsonProperty("aiSummary") String aiSummary,
             @JsonProperty("createdAt") LocalDateTime createdAt,
             @JsonProperty("updatedAt") LocalDateTime updatedAt,
-            @JsonProperty("aiAnalyzedAt") LocalDateTime aiAnalyzedAt
+            @JsonProperty("aiAnalyzedAt") LocalDateTime aiAnalyzedAt,
+            @JsonProperty("trendStatus") TrendStatus trendStatus,
+            @JsonProperty("lastSeenAt") LocalDateTime lastSeenAt,
+            @JsonProperty("archivedAt") LocalDateTime archivedAt
     ) {
         this.id = id;
         this.title = Objects.requireNonNull(title, "Title cannot be null");
@@ -78,6 +107,9 @@ public class Trend {
         this.createdAt = createdAt != null ? createdAt : LocalDateTime.now();
         this.updatedAt = updatedAt != null ? updatedAt : LocalDateTime.now();
         this.aiAnalyzedAt = aiAnalyzedAt;
+        this.trendStatus = trendStatus != null ? trendStatus : TrendStatus.CURRENT;
+        this.lastSeenAt = lastSeenAt != null ? lastSeenAt : this.createdAt;
+        this.archivedAt = archivedAt;
     }
 
     public Long getId() { return id; }
@@ -95,6 +127,9 @@ public class Trend {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public LocalDateTime getAiAnalyzedAt() { return aiAnalyzedAt; }
+    public TrendStatus getTrendStatus() { return trendStatus; }
+    public LocalDateTime getLastSeenAt() { return lastSeenAt; }
+    public LocalDateTime getArchivedAt() { return archivedAt; }
 
     /**
      * Returns true when AI metadata is populated and was generated within maxAge.

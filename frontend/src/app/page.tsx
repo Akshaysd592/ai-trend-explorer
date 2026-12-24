@@ -9,6 +9,7 @@ import { HeroSection } from '@/components/HeroSection';
 import { TrendFilters } from '@/components/TrendFilters';
 import { TrendCard } from '@/components/TrendCard';
 import { Pagination } from '@/components/Pagination';
+import { IntelligenceChat } from '@/components/IntelligenceChat';
 import {
   Sparkles,
   AlertTriangle,
@@ -28,6 +29,7 @@ export default function Home() {
 
   const { selectedSource, searchKeyword, selectedLanguage, sortBy, sortDir, page, viewMode } =
     useSelector((state: RootState) => state.ui);
+  const [includeArchived, setIncludeArchived] = React.useState(false);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useTrends(
     {
@@ -38,6 +40,7 @@ export default function Home() {
       size: 9,
       sortBy,
       sortDir,
+      includeArchived,
     },
     { enabled: isAuthenticated } // Only execute query when logged in
   );
@@ -111,7 +114,7 @@ export default function Home() {
               </div>
               <h3 className="text-lg font-bold text-slate-100">AI-Powered Analytics</h3>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Evaluates codebases using Gemini AI to extract key insights, tech stack summaries, and trend scores.
+                Request Gemini analysis for a trend, then ask grounded questions across collected projects and models.
               </p>
             </div>
 
@@ -140,21 +143,34 @@ export default function Home() {
 
       {/* Main Content Grid */}
       <section className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <IntelligenceChat includeArchived={includeArchived} />
+
         {/* Active Refreshing Indicator */}
-        <div className="flex justify-between items-center text-xs text-slate-400">
+        <div className="flex flex-wrap justify-between items-center gap-3 text-xs text-slate-400">
           <span>
             {trendList.length > 0
-              ? `Displaying ${trendList.length} AI trends`
+              ? `Displaying ${trendList.length} AI trends${includeArchived ? ' (including archived)' : ''}`
               : 'Searching repository...'}
           </span>
-          <button
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="flex items-center space-x-1 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 disabled:opacity-50 transition-colors border border-slate-700"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-            <span>{isFetching ? 'Refreshing...' : 'Refresh Data'}</span>
-          </button>
+          <div className="flex items-center gap-4">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeArchived}
+                onChange={(event) => setIncludeArchived(event.target.checked)}
+                className="accent-cyan-500"
+              />
+              Include past trends
+            </label>
+            <button
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="flex items-center space-x-1 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 disabled:opacity-50 transition-colors border border-slate-700"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+              <span>{isFetching ? 'Refreshing...' : 'Refresh Data'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Loading Skeletons */}

@@ -58,8 +58,7 @@ public class GitHubApiClientAdapter implements FetchGitHubTrendsPort {
                     .body(Map.class);
 
             if (response == null || !response.containsKey("items")) {
-                log.warn("GitHub API returned empty response body");
-                return List.of();
+                throw new IllegalStateException("GitHub API returned an incomplete response");
             }
 
             List<Map<String, Object>> items = (List<Map<String, Object>>) response.get("items");
@@ -96,7 +95,7 @@ public class GitHubApiClientAdapter implements FetchGitHubTrendsPort {
             return trends;
         } catch (Exception e) {
             log.error("Failed to fetch trends from GitHub API: {}", e.getMessage(), e);
-            return List.of();
+            throw new IllegalStateException("Failed to fetch trends from GitHub API", e);
         }
     }
 }

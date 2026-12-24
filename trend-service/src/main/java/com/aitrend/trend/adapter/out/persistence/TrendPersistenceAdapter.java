@@ -3,7 +3,9 @@ package com.aitrend.trend.adapter.out.persistence;
 import com.aitrend.trend.application.port.in.GetTrendsQuery;
 import com.aitrend.trend.application.port.in.PagedResult;
 import com.aitrend.trend.application.port.out.TrendRepositoryPort;
+import com.aitrend.trend.domain.model.SourceType;
 import com.aitrend.trend.domain.model.Trend;
+import com.aitrend.trend.domain.model.TrendStatus;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -48,6 +50,10 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
                 predicates.add(cb.equal(root.get("source"), query.source()));
             }
 
+            if (!query.includeArchived()) {
+                predicates.add(cb.equal(root.get("trendStatus"), TrendStatus.CURRENT));
+            }
+
             if (query.language() != null && !query.language().isBlank()) {
                 predicates.add(cb.equal(cb.lower(root.get("language")), query.language().toLowerCase()));
             }
@@ -86,6 +92,24 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
 
     @Override
     public Trend save(Trend trend) {
+        return save(trend, null);
+    }
+
+    @Override
+    public Trend saveFromIngestion(Trend trend, LocalDateTime snapshotStartedAt) {
+        return save(trend, snapshotStartedAt);
+    }
+
+    @Override
+    public int archiveMissingFromSnapshots(
+            SourceType source,
+            LocalDateTime snapshotStartedAt,
+            int missedSnapshotThreshold
+    ) {
+        return repository.archiveMissingFromSnapshots(source.name(), snapshotStartedAt, missedSnapshotThreshold);
+    }
+
+    private Trend save(Trend trend, LocalDateTime snapshotStartedAt) {
         TrendJpaEntity entity;
 
         if (trend.getId() != null) {
@@ -113,21 +137,29 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
                 existing.setTopicsList(trend.getTopics());
                 existing.setUpdatedAt(LocalDateTime.now());
 
-                // Preserve existing AI metadata & timestamp if new trend has none
-                if (trend.getAiCategory() != null && !trend.getAiCategory().isBlank()) {
-                    existing.setAiCategory(trend.getAiCategory());
-                }
-                if (trend.getAiSummary() != null && !trend.getAiSummary().isBlank()) {
-                    existing.setAiSummary(trend.getAiSummary());
-                }
                 if (trend.getAiAnalyzedAt() != null) {
+                    existing.setAiCategory(trend.getAiCategory());
+                    existing.setAiSummary(trend.getAiSummary());
                     existing.setAiAnalyzedAt(trend.getAiAnalyzedAt());
+                } else if (existing.getAiAnalyzedAt() == null) {
+                    if (trend.getAiCategory() != null && !trend.getAiCategory().isBlank()) {
+                        existing.setAiCategory(trend.getAiCategory());
+                    }
+                    if (trend.getAiSummary() != null && !trend.getAiSummary().isBlank()) {
+                        existing.setAiSummary(trend.getAiSummary());
+                    }
                 }
 
                 entity = existing;
             } else {
                 entity = toEntity(trend);
             }
+        }
+
+        if (snapshotStartedAt != null) {
+            entity.setTrendStatus(TrendStatus.CURRENT);
+            entity.setLastSeenAt(snapshotStartedAt);
+            entity.setArchivedAt(null);
         }
 
         TrendJpaEntity saved = repository.save(entity);
@@ -150,7 +182,10 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
                 entity.getAiSummary(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt(),
-                entity.getAiAnalyzedAt()
+                entity.getAiAnalyzedAt(),
+                entity.getTrendStatus(),
+                entity.getLastSeenAt(),
+                entity.getArchivedAt()
         );
     }
 
@@ -170,6 +205,9 @@ public class TrendPersistenceAdapter implements TrendRepositoryPort {
                 .createdAt(domain.getCreatedAt())
                 .updatedAt(domain.getUpdatedAt())
                 .aiAnalyzedAt(domain.getAiAnalyzedAt())
+                .trendStatus(domain.getTrendStatus())
+                .lastSeenAt(domain.getLastSeenAt())
+                .archivedAt(domain.getArchivedAt())
                 .build();
 
         entity.setTopicsList(domain.getTopics());

@@ -4,8 +4,7 @@ import com.aitrend.trend.application.port.in.IngestTrendsUseCase;
 import com.aitrend.trend.application.port.in.IngestionResult;
 import com.aitrend.trend.application.port.out.FetchGitHubTrendsPort;
 import com.aitrend.trend.application.port.out.FetchHuggingFaceTrendsPort;
-import com.aitrend.trend.application.port.out.TrendEventPublisherPort;
-import com.aitrend.trend.application.port.out.TrendRepositoryPort;
+import com.aitrend.trend.domain.model.SourceType;
 import com.aitrend.trend.domain.model.Trend;
 import com.aitrend.trend.domain.service.TrendScoringCalculator;
 import org.slf4j.Logger;
@@ -23,20 +22,17 @@ public class IngestTrendsService implements IngestTrendsUseCase {
 
     private final FetchGitHubTrendsPort gitHubTrendsPort;
     private final FetchHuggingFaceTrendsPort huggingFaceTrendsPort;
-    private final TrendRepositoryPort trendRepositoryPort;
     private final TrendScoringCalculator scoringCalculator;
-    private final TrendEventPublisherPort kafkaEventPublisher;
+    private final TrendIngestionCoordinator ingestionCoordinator;
 
     public IngestTrendsService(FetchGitHubTrendsPort gitHubTrendsPort,
                                FetchHuggingFaceTrendsPort huggingFaceTrendsPort,
-                               TrendRepositoryPort trendRepositoryPort,
                                TrendScoringCalculator scoringCalculator,
-                               TrendEventPublisherPort kafkaEventPublisher) {
+                               TrendIngestionCoordinator ingestionCoordinator) {
         this.gitHubTrendsPort = gitHubTrendsPort;
         this.huggingFaceTrendsPort = huggingFaceTrendsPort;
-        this.trendRepositoryPort = trendRepositoryPort;
         this.scoringCalculator = scoringCalculator;
-        this.kafkaEventPublisher = kafkaEventPublisher;
+        this.ingestionCoordinator = ingestionCoordinator;
     }
 
     @Override
@@ -44,29 +40,38 @@ public class IngestTrendsService implements IngestTrendsUseCase {
     public IngestionResult ingestTrends() {
         log.info("Starting multi-platform AI trend ingestion process...");
 
-        List<Trend> githubTrends = gitHubTrendsPort.fetchTrendingRepositories();
-        List<Trend> huggingFaceTrends = huggingFaceTrendsPort.fetchTrendingModels();
-
-        int savedGithub = 0;
-        for (Trend rawTrend : githubTrends) {
-            Trend scored = scoringCalculator.applyScoring(rawTrend);
-            Trend saved = trendRepositoryPort.save(scored);
-            kafkaEventPublisher.publishTrendIngestedEvent(saved);
-            savedGithub++;
-        }
-
-        int savedHuggingFace = 0;
-        for (Trend rawTrend : huggingFaceTrends) {
-            Trend scored = scoringCalculator.applyScoring(rawTrend);
-            Trend saved = trendRepositoryPort.save(scored);
-            kafkaEventPublisher.publishTrendIngestedEvent(saved);
-            savedHuggingFace++;
-        }
+        int savedGithub = ingestSource(SourceType.GITHUB, gitHubTrendsPort::fetchTrendingRepositories);
+        int savedHuggingFace = ingestSource(SourceType.HUGGING_FACE, huggingFaceTrendsPort::fetchTrendingModels);
 
         int totalSaved = savedGithub + savedHuggingFace;
         log.info("Ingestion completed. Total items persisted: {} (GitHub: {}, HuggingFace: {})",
                 totalSaved, savedGithub, savedHuggingFace);
 
         return new IngestionResult(totalSaved, savedGithub, savedHuggingFace, Instant.now());
+    }
+
+    private int ingestSource(SourceType source, TrendFetcher fetcher) {
+        Long runId = ingestionCoordinator.startRun(source);
+        try {
+            List<Trend> trends = fetcher.fetch();
+            for (Trend trend : trends) {
+                ingestionCoordinator.saveIngestedTrend(
+                        runId,
+                        scoringCalculator.applyScoring(trend)
+                );
+            }
+            int archived = ingestionCoordinator.completeRun(runId);
+            log.info("Completed {} ingestion snapshot with {} items; archived {} trends",
+                    source, trends.size(), archived);
+            return trends.size();
+        } catch (RuntimeException exception) {
+            ingestionCoordinator.failRun(runId, exception);
+            throw exception;
+        }
+    }
+
+    @FunctionalInterface
+    private interface TrendFetcher {
+        List<Trend> fetch();
     }
 }

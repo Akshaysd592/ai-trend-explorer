@@ -1,6 +1,7 @@
 package com.aitrend.trend.adapter.out.persistence;
 
 import com.aitrend.trend.domain.model.SourceType;
+import com.aitrend.trend.domain.model.TrendStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -62,6 +63,17 @@ public class TrendJpaEntity {
     @Column(name = "ai_analyzed_at")
     private LocalDateTime aiAnalyzedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "trend_status", nullable = false)
+    @Builder.Default
+    private TrendStatus trendStatus = TrendStatus.CURRENT;
+
+    @Column(name = "last_seen_at", nullable = false)
+    private LocalDateTime lastSeenAt;
+
+    @Column(name = "archived_at")
+    private LocalDateTime archivedAt;
+
     public List<String> getTopicsList() {
         if (topicsCsv == null || topicsCsv.isBlank()) {
             return new ArrayList<>();
@@ -84,6 +96,9 @@ public class TrendJpaEntity {
         }
         if (updatedAt == null) {
             updatedAt = LocalDateTime.now();
+        }
+        if (lastSeenAt == null) {
+            lastSeenAt = createdAt;
         }
     }
 

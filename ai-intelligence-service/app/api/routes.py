@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -13,6 +15,7 @@ router = APIRouter()
 
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=1000)
+    include_archived: bool = False
 
 
 class SourceReference(BaseModel):
@@ -22,6 +25,9 @@ class SourceReference(BaseModel):
     repository_url: str | None = None
     stars: int = 0
     trend_score: float = 0.0
+    trend_status: str = "CURRENT"
+    last_seen_at: datetime | None = None
+    archived_at: datetime | None = None
 
 
 class ChatResponse(BaseModel):
@@ -59,7 +65,12 @@ async def chat_with_trends(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    return await query_router.answer_question(db=db, question=payload.question, settings=settings)
+    return await query_router.answer_question(
+        db=db,
+        question=payload.question,
+        settings=settings,
+        include_archived=payload.include_archived,
+    )
 
 
 @router.post(
@@ -89,10 +100,13 @@ async def index_trends(
 def top_github_repositories(
     limit: int = Query(default=10, ge=1, le=50),
     language: str | None = Query(default=None),
+    include_archived: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
     return {
-        "items": sql_analytics.get_top_github_repositories(db=db, limit=limit, language=language)
+        "items": sql_analytics.get_top_github_repositories(
+            db=db, limit=limit, language=language, include_archived=include_archived
+        )
     }
 
 
@@ -103,6 +117,11 @@ def top_github_repositories(
 )
 def trending_huggingface_models(
     limit: int = Query(default=10, ge=1, le=50),
+    include_archived: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
-    return {"items": sql_analytics.get_trending_huggingface_models(db=db, limit=limit)}
+    return {
+        "items": sql_analytics.get_trending_huggingface_models(
+            db=db, limit=limit, include_archived=include_archived
+        )
+    }

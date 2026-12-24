@@ -57,6 +57,11 @@ export const TrendCard: React.FC<TrendCardProps> = ({ trend, viewMode }) => {
         <div className="space-y-2 flex-1">
           <div className="flex items-center space-x-3">
             {getSourceBadge()}
+            {trend.trendStatus === 'ARCHIVED' && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                Archived
+              </span>
+            )}
             <h3 className="text-lg font-bold text-slate-100 group-hover:text-cyan-400 transition-colors">
               {trend.title}
             </h3>
@@ -125,7 +130,14 @@ export const TrendCard: React.FC<TrendCardProps> = ({ trend, viewMode }) => {
       <div className="space-y-3">
         {/* Top Badges & Trend Score */}
         <div className="flex items-center justify-between">
-          {getSourceBadge()}
+          <div className="flex items-center gap-2">
+            {getSourceBadge()}
+            {trend.trendStatus === 'ARCHIVED' && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                Archived
+              </span>
+            )}
+          </div>
           <span className="inline-flex items-center space-x-1 text-xs font-bold text-cyan-400 bg-cyan-950/80 px-2.5 py-1 rounded-full border border-cyan-800/60">
             <Cpu className="h-3 w-3" />
             <span>Score: {trend.trendScore?.toFixed(1)}</span>
@@ -142,18 +154,6 @@ export const TrendCard: React.FC<TrendCardProps> = ({ trend, viewMode }) => {
           {trend.description}
         </p>
 
-        {/* AI Insight Badge */}
-        {trend.aiCategory && (
-          <div className="bg-purple-950/40 border border-purple-800/40 rounded-xl p-3 space-y-1">
-            <div className="flex items-center space-x-1.5 text-xs font-semibold text-purple-300">
-              <Sparkles className="h-3.5 w-3.5 text-purple-400" />
-              <span>AI Category: {trend.aiCategory}</span>
-            </div>
-            {trend.aiSummary && (
-              <p className="text-xs text-slate-400 italic line-clamp-2">{trend.aiSummary}</p>
-            )}
-          </div>
-        )}
 
         {/* Topics Tags */}
         {trend.topics && trend.topics.length > 0 && (

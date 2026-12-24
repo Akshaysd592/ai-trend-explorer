@@ -1,0 +1,20 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-cascade-trend-chunk-deletes
+      author: ai-trend-team
+      dbms: postgresql
+      comment: Remove orphaned vectors and cascade their cleanup when a trend is permanently deleted.
+      changes:
+        - sql:
+            sql: |
+              DELETE FROM ai_document_chunks chunks
+              WHERE NOT EXISTS (
+                SELECT 1 FROM trends trend WHERE trend.id = chunks.trend_id
+              );
+        - addForeignKeyConstraint:
+            baseTableName: ai_document_chunks
+            baseColumnNames: trend_id
+            constraintName: fk_ai_chunks_trend
+            referencedTableName: trends
+            referencedColumnNames: id
+            onDelete: CASCADE

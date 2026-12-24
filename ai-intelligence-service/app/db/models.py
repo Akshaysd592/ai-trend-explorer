@@ -1,6 +1,6 @@
 from datetime import datetime
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import BigInteger, DateTime, Float, Integer, String, Text
+from sqlalchemy import BigInteger, DateTime, Float, Integer, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.core.config import get_settings
@@ -30,6 +30,11 @@ class TrendReadModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     ai_analyzed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    trend_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="CURRENT", server_default="CURRENT"
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class AiDocumentChunk(Base):

@@ -4,6 +4,7 @@ import com.aitrend.trend.application.port.in.CreateTrendCommand;
 import com.aitrend.trend.application.port.in.GetTrendsQuery;
 import com.aitrend.trend.application.port.in.PagedResult;
 import com.aitrend.trend.application.port.in.TrendUseCase;
+import com.aitrend.trend.application.port.out.TrendEventPublisherPort;
 import com.aitrend.trend.application.port.out.TrendRepositoryPort;
 import com.aitrend.trend.domain.exception.TrendNotFoundException;
 import com.aitrend.trend.domain.model.Trend;
@@ -20,9 +21,14 @@ import java.time.LocalDateTime;
 public class TrendApplicationService implements TrendUseCase {
 
     private final TrendRepositoryPort trendRepositoryPort;
+    private final TrendEventPublisherPort eventPublisher;
 
-    public TrendApplicationService(TrendRepositoryPort trendRepositoryPort) {
+    public TrendApplicationService(
+            TrendRepositoryPort trendRepositoryPort,
+            TrendEventPublisherPort eventPublisher
+    ) {
         this.trendRepositoryPort = trendRepositoryPort;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -34,7 +40,7 @@ public class TrendApplicationService implements TrendUseCase {
     @Transactional(readOnly = true)
     @Cacheable(
         value = "trends",
-        key = "#query.page() + '-' + #query.size() + '-' + #query.source() + '-' + #query.language() + '-' + #query.searchKeyword() + '-' + #query.sortBy() + '-' + #query.sortDirection()"
+        key = "#query.page() + '-' + #query.size() + '-' + #query.source() + '-' + #query.language() + '-' + #query.searchKeyword() + '-' + #query.sortBy() + '-' + #query.sortDirection() + '-' + #query.includeArchived()"
     )
     public PagedResult<Trend> getTrends(GetTrendsQuery query) {
         return trendRepositoryPort.findTrends(query);
@@ -71,7 +77,9 @@ public class TrendApplicationService implements TrendUseCase {
                 LocalDateTime.now(),
                 LocalDateTime.now()
         );
-        return trendRepositoryPort.save(newTrend);
+        Trend saved = trendRepositoryPort.save(newTrend);
+        eventPublisher.publishTrendIndexRequestedEvent(saved.getId());
+        return saved;
     }
 
     /**
@@ -99,9 +107,14 @@ public class TrendApplicationService implements TrendUseCase {
                 aiSummary,
                 existing.getCreatedAt(),
                 LocalDateTime.now(),
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                existing.getTrendStatus(),
+                existing.getLastSeenAt(),
+                existing.getArchivedAt()
         );
 
-        return trendRepositoryPort.save(updated);
+        Trend saved = trendRepositoryPort.save(updated);
+        eventPublisher.publishTrendIndexRequestedEvent(saved.getId());
+        return saved;
     }
 }

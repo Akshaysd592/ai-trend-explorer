@@ -15,6 +15,9 @@ export interface Trend {
   aiSummary?: string;
   createdAt: string;
   updatedAt: string;
+  trendStatus?: 'CURRENT' | 'ARCHIVED';
+  lastSeenAt?: string;
+  archivedAt?: string;
 }
 
 export interface PagedResult<T> {
@@ -34,4 +37,5 @@ export interface GetTrendsParams {
   size?: number;
   sortBy?: string;
   sortDir?: string;
+  includeArchived?: boolean;
 }
