@@ -5,16 +5,36 @@ Enterprise Java Full Stack AI Trend Aggregator & Analyzer.
 ## 🖼️ UI Preview
 
 <p align="center">
-  <img src="frontend/public/home-nav-dashboard.png" alt="AI Trend Explorer home dashboard" width="100%">
+  <b>1. Product Home Page (Guest View)</b><br/><br/>
+  <kbd><img src="frontend/public/Homepage.png" alt="AI Trend Explorer product home page" width="100%"></kbd>
 </p>
+
+<br/>
+
 <p align="center">
-  <img src="frontend/public/trend-image-details.png" alt="AI trend detail and analysis" width="70%">
+  <b>2. Airy Spotlight Dashboard &amp; Filter Rail</b><br/><br/>
+  <kbd><img src="frontend/public/Home%20Product%20Details.png" alt="AI Trend Explorer Airy Spotlight dashboard" width="100%"></kbd>
 </p>
+
+<br/>
+
 <p align="center">
-  <img src="frontend/public/home-ai-chat.png" alt="AI trend assistant and trend cards" width="70%">
+  <b>3. Trend Cards Grid</b><br/><br/>
+  <kbd><img src="frontend/public/product%20cards.png" alt="AI Trend Explorer trend cards grid" width="85%"></kbd>
 </p>
+
+<br/>
+
 <p align="center">
-  <img src="frontend/public/home-ai-chat-2.png" alt="AI trend assistant follow-up view" width="70%">
+  <b>4. Trend Details &amp; On-Demand AI Analysis</b><br/><br/>
+  <kbd><img src="frontend/public/details%20product.png" alt="AI trend detail and analysis" width="85%"></kbd>
+</p>
+
+<br/>
+
+<p align="center">
+  <b>5. AI Trend Assistant (Streaming RAG + Multi-Turn Chat)</b><br/><br/>
+  <kbd><img src="frontend/public/ai%20assistant.png" alt="AI Trend Assistant streaming chat" width="55%"></kbd>
 </p>
 
 
