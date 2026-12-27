@@ -23,22 +23,29 @@ import reactor.core.publisher.Mono;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
 
 /**
  * Edge JWT verification filter for API Gateway.
- * Rejects missing, expired, or invalid JWT tokens on protected routes before
- * forwarding traffic to downstream microservices.
+ * Rejects missing, expired, or invalid JWT tokens on protected routes,
+ * enforces ROLE_ADMIN on admin intelligence endpoints, and injects
+ * X-Internal-Service-Token when forwarding to ai-intelligence-service.
  */
 @Component
 public class JwtEdgeAuthFilter implements GlobalFilter, Ordered {
 
     private static final Logger log = LoggerFactory.getLogger(JwtEdgeAuthFilter.class);
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final String INTERNAL_TOKEN_HEADER = "X-Internal-Service-Token";
 
     private final SecretKey secretKey;
+    private final String internalServiceToken;
 
-    public JwtEdgeAuthFilter(@Value("${jwt.secret}") String secret) {
+    public JwtEdgeAuthFilter(
+            @Value("${jwt.secret}") String secret,
+            @Value("${internal.service.token:dev-internal-service-token-change-in-prod}") String internalServiceToken) {
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.internalServiceToken = internalServiceToken;
     }
 
     @Override
@@ -46,12 +53,15 @@ public class JwtEdgeAuthFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
 
         if (isPublicRoute(request)) {
-            return chain.filter(exchange);
+            ServerHttpRequest sanitized = request.mutate()
+                    .headers(headers -> headers.remove(INTERNAL_TOKEN_HEADER))
+                    .build();
+            return chain.filter(exchange.mutate().request(sanitized).build());
         }
 
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
-            return unauthorized(exchange, "Missing or invalid Authorization header");
+            return reject(exchange, HttpStatus.UNAUTHORIZED, "Unauthorized", "Missing or invalid Authorization header");
         }
 
         String token = authHeader.substring(BEARER_PREFIX.length());
@@ -63,14 +73,33 @@ public class JwtEdgeAuthFilter implements GlobalFilter, Ordered {
                     .getPayload();
 
             if (claims.getExpiration() != null && claims.getExpiration().before(new Date())) {
-                return unauthorized(exchange, "JWT token expired");
+                return reject(exchange, HttpStatus.UNAUTHORIZED, "Unauthorized", "JWT token expired");
             }
 
-            return chain.filter(exchange);
+            String path = request.getPath().value();
+            if (path.startsWith("/api/v1/intelligence/index") && !hasRole(claims, "ROLE_ADMIN")) {
+                return reject(exchange, HttpStatus.FORBIDDEN, "Forbidden", "Admin role required for indexing");
+            }
+
+            ServerHttpRequest.Builder mutated = request.mutate();
+            if (path.startsWith("/api/v1/intelligence")) {
+                mutated.header(INTERNAL_TOKEN_HEADER, internalServiceToken);
+            } else {
+                mutated.headers(headers -> headers.remove(INTERNAL_TOKEN_HEADER));
+            }
+            return chain.filter(exchange.mutate().request(mutated.build()).build());
         } catch (JwtException | IllegalArgumentException e) {
             log.warn("Edge JWT validation failed for {}: {}", request.getPath(), e.getMessage());
-            return unauthorized(exchange, "Invalid JWT token");
+            return reject(exchange, HttpStatus.UNAUTHORIZED, "Unauthorized", "Invalid JWT token");
         }
+    }
+
+    private boolean hasRole(Claims claims, String requiredRole) {
+        Object rolesObj = claims.get("roles");
+        if (rolesObj instanceof List<?> roles) {
+            return roles.stream().anyMatch(role -> requiredRole.equals(String.valueOf(role)));
+        }
+        return false;
     }
 
     private boolean isPublicRoute(ServerHttpRequest request) {
@@ -90,10 +119,10 @@ public class JwtEdgeAuthFilter implements GlobalFilter, Ordered {
         return request.getMethod() == HttpMethod.GET && path.startsWith("/api/v1/trends");
     }
 
-    private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {
-        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+    private Mono<Void> reject(ServerWebExchange exchange, HttpStatus status, String error, String message) {
+        exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        byte[] bytes = ("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"" + message + "\"}")
+        byte[] bytes = ("{\"status\":" + status.value() + ",\"error\":\"" + error + "\",\"message\":\"" + message + "\"}")
                 .getBytes(StandardCharsets.UTF_8);
         DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(bytes);
         return exchange.getResponse().writeWith(Mono.just(buffer));
