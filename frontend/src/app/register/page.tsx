@@ -6,10 +6,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { useDispatch } from 'react-redux';
-import { Sparkles, Mail, Lock, User, AlertTriangle, Loader2 } from 'lucide-react';
+import { TrendingUp, Mail, Lock, User, AlertTriangle, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRegister, useLogin } from '@/services/authApi';
 import { setCredentials } from '@/store/authSlice';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 
 const registerSchema = z
   .object({
@@ -56,7 +59,6 @@ export default function RegisterPage() {
       },
       {
         onSuccess: () => {
-          // Auto-login after successful registration
           login(
             { email: data.email, password: data.password },
             {
@@ -77,152 +79,138 @@ export default function RegisterPage() {
     );
   };
 
-  const inputClass =
-    'w-full pl-10 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-colors';
-
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="flex items-center justify-center space-x-3 mb-8">
-          <div className="p-2 bg-gradient-to-tr from-cyan-500 to-blue-600 rounded-xl shadow-lg shadow-cyan-500/20">
-            <Sparkles className="h-6 w-6 text-white" />
-          </div>
-          <span className="font-bold text-2xl tracking-tight bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
+    <div className="flex min-h-[calc(100vh-56px)] items-center justify-center bg-[#EAF4FC]/45 px-4 py-10">
+      <div className="w-full max-w-md space-y-6">
+        <div className="flex items-center justify-center gap-2.5">
+          <TrendingUp className="h-6 w-6 text-[#1457D9]" />
+          <span className="text-xl font-semibold tracking-tight text-[#10202E]">
             AI Trend Explorer
           </span>
         </div>
 
-        {/* Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl space-y-6">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-slate-100">Create an account</h1>
-            <p className="text-sm text-slate-400 mt-1">Start exploring AI trends today</p>
-          </div>
+        <Card className="p-2 shadow-sm">
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl">Create an account</CardTitle>
+            <p className="text-sm text-[#526575]">Start exploring AI trends today</p>
+          </CardHeader>
 
-          {/* API Error */}
-          {registerError && (
-            <div className="flex items-start space-x-3 p-4 bg-red-950/40 border border-red-800/50 rounded-xl">
-              <AlertTriangle className="h-4 w-4 text-red-400 mt-0.5 shrink-0" />
-              <p className="text-sm text-red-300">{(registerError as Error).message}</p>
-            </div>
-          )}
+          <CardContent className="space-y-5">
+            {registerError && (
+              <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>{(registerError as Error).message}</p>
+              </div>
+            )}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {/* Name Row */}
-            <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-[#10202E]">First name</label>
+                  <div className="relative">
+                    <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+                    <Input
+                      {...formRegister('firstName')}
+                      type="text"
+                      autoComplete="given-name"
+                      placeholder="John"
+                      className="h-10 pl-9"
+                    />
+                  </div>
+                  {errors.firstName && (
+                    <p className="text-xs text-red-600">{errors.firstName.message}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium text-[#10202E]">Last name</label>
+                  <div className="relative">
+                    <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+                    <Input
+                      {...formRegister('lastName')}
+                      type="text"
+                      autoComplete="family-name"
+                      placeholder="Doe"
+                      className="h-10 pl-9"
+                    />
+                  </div>
+                  {errors.lastName && (
+                    <p className="text-xs text-red-600">{errors.lastName.message}</p>
+                  )}
+                </div>
+              </div>
+
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-300">First name</label>
+                <label className="text-sm font-medium text-[#10202E]">Email</label>
                 <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-                  <input
-                    {...formRegister('firstName')}
-                    type="text"
-                    autoComplete="given-name"
-                    placeholder="John"
-                    className={inputClass}
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+                  <Input
+                    {...formRegister('email')}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    className="h-10 pl-9"
                   />
                 </div>
-                {errors.firstName && (
-                  <p className="text-xs text-red-400">{errors.firstName.message}</p>
+                {errors.email && (
+                  <p className="text-xs text-red-600">{errors.email.message}</p>
                 )}
               </div>
+
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-300">Last name</label>
+                <label className="text-sm font-medium text-[#10202E]">Password</label>
                 <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-                  <input
-                    {...formRegister('lastName')}
-                    type="text"
-                    autoComplete="family-name"
-                    placeholder="Doe"
-                    className={inputClass}
+                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+                  <Input
+                    {...formRegister('password')}
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Min 8 chars, 1 uppercase, 1 number"
+                    className="h-10 pl-9"
                   />
                 </div>
-                {errors.lastName && (
-                  <p className="text-xs text-red-400">{errors.lastName.message}</p>
+                {errors.password && (
+                  <p className="text-xs text-red-600">{errors.password.message}</p>
                 )}
               </div>
-            </div>
 
-            {/* Email */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-300">Email</label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-                <input
-                  {...formRegister('email')}
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  className={inputClass}
-                />
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-[#10202E]">Confirm password</label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+                  <Input
+                    {...formRegister('confirmPassword')}
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="••••••••"
+                    className="h-10 pl-9"
+                  />
+                </div>
+                {errors.confirmPassword && (
+                  <p className="text-xs text-red-600">{errors.confirmPassword.message}</p>
+                )}
               </div>
-              {errors.email && (
-                <p className="text-xs text-red-400">{errors.email.message}</p>
-              )}
-            </div>
 
-            {/* Password */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-300">Password</label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-                <input
-                  {...formRegister('password')}
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Min 8 chars, 1 uppercase, 1 number"
-                  className={inputClass}
-                />
-              </div>
-              {errors.password && (
-                <p className="text-xs text-red-400">{errors.password.message}</p>
-              )}
-            </div>
+              <Button type="submit" disabled={isPending} className="h-10 w-full">
+                {isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>{isRegistering ? 'Creating account…' : 'Signing in…'}</span>
+                  </>
+                ) : (
+                  <span>Create account</span>
+                )}
+              </Button>
+            </form>
 
-            {/* Confirm Password */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-300">Confirm password</label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-                <input
-                  {...formRegister('confirmPassword')}
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="••••••••"
-                  className={inputClass}
-                />
-              </div>
-              {errors.confirmPassword && (
-                <p className="text-xs text-red-400">{errors.confirmPassword.message}</p>
-              )}
-            </div>
-
-            {/* Submit */}
-            <button
-              type="submit"
-              disabled={isPending}
-              className="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition-all shadow-lg shadow-cyan-500/20 flex items-center justify-center space-x-2"
-            >
-              {isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>{isRegistering ? 'Creating account...' : 'Signing in...'}</span>
-                </>
-              ) : (
-                <span>Create Account</span>
-              )}
-            </button>
-          </form>
-
-          <p className="text-center text-sm text-slate-400">
-            Already have an account?{' '}
-            <Link href="/login" className="text-cyan-400 hover:text-cyan-300 font-medium transition-colors">
-              Sign in
-            </Link>
-          </p>
-        </div>
+            <p className="text-center text-sm text-[#526575]">
+              Already have an account?{' '}
+              <Link href="/login" className="font-semibold text-[#1457D9] hover:underline">
+                Sign in
+              </Link>
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

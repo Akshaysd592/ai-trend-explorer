@@ -3,7 +3,10 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { Trend } from '@/types/trend';
-import { Star, GitFork, ExternalLink, Sparkles, Code, Cpu } from 'lucide-react';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { formatCompactCount, formatMomentumScore } from '@/lib/utils';
+import { ExternalLink, Star, GitFork } from 'lucide-react';
 
 interface TrendCardProps {
   trend: Trend;
@@ -13,32 +16,22 @@ interface TrendCardProps {
 export const TrendCard: React.FC<TrendCardProps> = ({ trend, viewMode }) => {
   const router = useRouter();
 
-  const getSourceBadge = () => {
-    switch (trend.source) {
-      case 'GITHUB':
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-950 text-cyan-400 border border-cyan-800/60">
-            GitHub
-          </span>
-        );
-      case 'HUGGING_FACE':
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-950 text-yellow-400 border border-amber-800/60">
-            Hugging Face
-          </span>
-        );
-      default:
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-950 text-indigo-400 border border-indigo-800/60">
-            {trend.source}
-          </span>
-        );
-    }
-  };
-
   const handleCardClick = () => {
     router.push(`/trends/${trend.id}`);
   };
+
+  const sourceBadge =
+    trend.source === 'GITHUB' ? (
+      <Badge variant="github">GitHub</Badge>
+    ) : (
+      <Badge variant="huggingface">Hugging Face</Badge>
+    );
+
+  const metricLabel = trend.source === 'HUGGING_FACE' ? 'likes' : 'stars';
+  const secondaryMetric =
+    trend.source === 'HUGGING_FACE' && !trend.forks
+      ? '—'
+      : `${formatCompactCount(trend.forks)} forks`;
 
   if (viewMode === 'list') {
     return (
@@ -52,62 +45,33 @@ export const TrendCard: React.FC<TrendCardProps> = ({ trend, viewMode }) => {
             handleCardClick();
           }
         }}
-        className="bg-slate-900/90 border border-slate-800 hover:border-cyan-500/60 rounded-xl p-5 transition-all duration-200 hover:shadow-lg hover:shadow-cyan-500/5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 cursor-pointer group select-none"
+        className="flex min-h-[64px] cursor-pointer items-center justify-between gap-4 border-b border-[#DFE8EF] bg-white px-4 py-3 transition-colors hover:bg-[#EAF4FC]/45"
       >
-        <div className="space-y-2 flex-1">
-          <div className="flex items-center space-x-3">
-            {getSourceBadge()}
-            {trend.trendStatus === 'ARCHIVED' && (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
-                Archived
-              </span>
-            )}
-            <h3 className="text-lg font-bold text-slate-100 group-hover:text-cyan-400 transition-colors">
-              {trend.title}
-            </h3>
-            {trend.language && (
-              <span className="text-xs text-slate-400 bg-slate-800 px-2 py-0.5 rounded">
-                {trend.language}
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-slate-400 line-clamp-2">{trend.description}</p>
-          
-          {trend.aiSummary && (
-            <div className="flex items-center space-x-2 text-xs text-purple-300 bg-purple-950/40 border border-purple-800/40 rounded-lg px-3 py-1.5 mt-2">
-              <Sparkles className="h-3.5 w-3.5 text-purple-400 shrink-0" />
-              <span className="italic">{trend.aiSummary}</span>
-            </div>
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {sourceBadge}
+          {trend.trendStatus === 'ARCHIVED' && <Badge variant="secondary">Archived</Badge>}
+          <span className="truncate text-[15px] font-semibold text-[#10202E]">{trend.title}</span>
+          {trend.language && (
+            <span className="hidden text-xs text-[#526575] sm:inline">{trend.language}</span>
           )}
         </div>
 
-        <div className="flex items-center space-x-6 shrink-0 text-sm">
-          <div className="flex items-center space-x-4 text-slate-400">
-            <span className="flex items-center space-x-1">
-              <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
-              <span className="font-semibold text-slate-200">{trend.stars?.toLocaleString()}</span>
-            </span>
-            {trend.forks !== undefined && (
-              <span className="flex items-center space-x-1">
-                <GitFork className="h-4 w-4 text-slate-400" />
-                <span>{trend.forks?.toLocaleString()}</span>
-              </span>
-            )}
-            <span className="flex items-center space-x-1 text-cyan-400 font-bold bg-cyan-950/60 px-2.5 py-1 rounded-lg border border-cyan-800/60">
-              <Cpu className="h-3.5 w-3.5" />
-              <span>{trend.trendScore?.toFixed(1)}</span>
-            </span>
-          </div>
-
+        <div className="flex shrink-0 items-center gap-5 text-[13px] tabular-nums text-[#526575]">
+          <span className="hidden items-center gap-1 sm:inline-flex">
+            <Star className="h-3.5 w-3.5 text-amber-500" />
+            {formatCompactCount(trend.stars)}
+          </span>
+          <span className="hidden md:inline">{secondaryMetric}</span>
+          <span className="font-semibold text-[#10202E]">{formatMomentumScore(trend.trendScore)}</span>
           <a
             href={trend.repositoryUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="p-2 bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 text-cyan-400 rounded-lg transition-all border border-slate-700"
-            title="Open Original Repository in New Tab"
+            className="inline-flex items-center gap-1 font-semibold text-[#1457D9] hover:underline"
           >
-            <ExternalLink className="h-4 w-4" />
+            <span>Open</span>
+            <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
       </div>
@@ -115,7 +79,7 @@ export const TrendCard: React.FC<TrendCardProps> = ({ trend, viewMode }) => {
   }
 
   return (
-    <div
+    <Card
       onClick={handleCardClick}
       role="link"
       tabIndex={0}
@@ -125,84 +89,52 @@ export const TrendCard: React.FC<TrendCardProps> = ({ trend, viewMode }) => {
           handleCardClick();
         }
       }}
-      className="bg-slate-900/90 border border-slate-800 hover:border-cyan-500/60 rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:shadow-cyan-500/10 hover:-translate-y-0.5 flex flex-col justify-between space-y-4 group cursor-pointer select-none"
+      className="flex cursor-pointer flex-col justify-between transition-colors hover:border-[#1457D9]/50"
     >
-      <div className="space-y-3">
-        {/* Top Badges & Trend Score */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {getSourceBadge()}
-            {trend.trendStatus === 'ARCHIVED' && (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
-                Archived
-              </span>
-            )}
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {sourceBadge}
+            {trend.trendStatus === 'ARCHIVED' && <Badge variant="secondary">Archived</Badge>}
           </div>
-          <span className="inline-flex items-center space-x-1 text-xs font-bold text-cyan-400 bg-cyan-950/80 px-2.5 py-1 rounded-full border border-cyan-800/60">
-            <Cpu className="h-3 w-3" />
-            <span>Score: {trend.trendScore?.toFixed(1)}</span>
+          <span className="text-[20px] font-semibold leading-none tabular-nums text-[#10202E]">
+            {formatMomentumScore(trend.trendScore)}
           </span>
         </div>
+        <CardTitle className="line-clamp-1 pt-1 text-[15px]">{trend.title}</CardTitle>
+      </CardHeader>
 
-        {/* Title */}
-        <h3 className="text-xl font-bold text-slate-100 group-hover:text-cyan-400 transition-colors line-clamp-1">
-          {trend.title}
-        </h3>
-
-        {/* Description */}
-        <p className="text-sm text-slate-400 line-clamp-3 leading-relaxed">
-          {trend.description}
+      <CardContent className="space-y-3 pb-3">
+        <p className="line-clamp-2 text-[13px] leading-relaxed text-[#526575]">
+          {trend.description || 'No description provided.'}
         </p>
-
-
-        {/* Topics Tags */}
-        {trend.topics && trend.topics.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {trend.topics.slice(0, 4).map((topic, i) => (
-              <span
-                key={i}
-                className="text-xs px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-300 border border-slate-700/60"
-              >
-                #{topic}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Card Footer Metrics & Direct Source Link */}
-      <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
-        <div className="flex items-center space-x-4">
-          <span className="flex items-center space-x-1">
-            <Star className="h-4 w-4 text-amber-400 fill-amber-400" />
-            <span className="font-semibold text-slate-200">{trend.stars?.toLocaleString()}</span>
+        <div className="flex items-center gap-3 text-[12px] tabular-nums text-[#526575]">
+          <span className="inline-flex items-center gap-1 font-medium text-[#10202E]">
+            <Star className="h-3.5 w-3.5 text-amber-500" />
+            {formatCompactCount(trend.stars)} {metricLabel}
           </span>
-          {trend.forks !== undefined && (
-            <span className="flex items-center space-x-1">
-              <GitFork className="h-3.5 w-3.5" />
-              <span>{trend.forks?.toLocaleString()}</span>
-            </span>
-          )}
-          {trend.language && (
-            <span className="flex items-center space-x-1 text-slate-300">
-              <Code className="h-3.5 w-3.5" />
-              <span>{trend.language}</span>
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1">
+            <GitFork className="h-3.5 w-3.5" />
+            {secondaryMetric}
+          </span>
         </div>
+      </CardContent>
 
+      <CardFooter className="text-[12px]">
+        <span className="truncate text-[#526575]">
+          {trend.topics?.slice(0, 2).join(', ') || trend.language || 'AI'}
+        </span>
         <a
           href={trend.repositoryUrl}
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 text-cyan-400 font-semibold transition-all duration-200 border border-slate-700"
-          title="Open Original Repository in New Tab"
+          className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#1457D9] hover:underline"
         >
-          <span>Source</span>
-          <ExternalLink className="h-3.5 w-3.5" />
+          <span>Open</span>
+          <ExternalLink className="h-3 w-3" />
         </a>
-      </div>
-    </div>
+      </CardFooter>
+    </Card>
   );
 };

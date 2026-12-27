@@ -9,39 +9,64 @@ import {
   setLanguage,
   setSortBy,
   toggleSortDir,
-  setViewMode,
 } from '@/store/uiSlice';
 import { SourceType } from '@/types/trend';
-import { Search, Grid, List, ArrowUpDown, Filter } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { ArrowUpDown, Search } from 'lucide-react';
 
-export const TrendFilters: React.FC = () => {
+interface TrendFiltersProps {
+  includeArchived: boolean;
+  onToggleArchived: (value: boolean) => void;
+}
+
+const LANGUAGES = ['Python', 'TypeScript', 'Go', 'Java', 'C++', 'Rust'];
+
+export const TrendFilters: React.FC<TrendFiltersProps> = ({
+  includeArchived,
+  onToggleArchived,
+}) => {
   const dispatch = useDispatch();
-  const { selectedSource, searchKeyword, selectedLanguage, sortBy, sortDir, viewMode } =
-    useSelector((state: RootState) => state.ui);
+  const { selectedSource, searchKeyword, selectedLanguage, sortBy, sortDir } = useSelector(
+    (state: RootState) => state.ui
+  );
 
-  const sources: { label: string; value: SourceType | 'ALL'; color: string }[] = [
-    { label: 'All Sources', value: 'ALL', color: 'hover:border-slate-500' },
-    { label: 'GitHub', value: 'GITHUB', color: 'hover:border-cyan-500' },
-    { label: 'Hugging Face', value: 'HUGGING_FACE', color: 'hover:border-yellow-500' },
+  const sources: { label: string; value: SourceType | 'ALL' }[] = [
+    { label: 'All', value: 'ALL' },
+    { label: 'GitHub', value: 'GITHUB' },
+    { label: 'Hugging Face', value: 'HUGGING_FACE' },
   ];
 
   return (
-    <div className="bg-slate-900 border-b border-slate-800 py-6 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto space-y-4">
-        {/* Top Row: Source Tabs & Search */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          {/* Source Tabs */}
-          <div className="flex flex-wrap items-center gap-2">
+    <aside className="w-full shrink-0 border-b border-[#DFE8EF] bg-white p-5 lg:w-[216px] lg:border-b-0 lg:border-r">
+      <div className="space-y-6">
+        {/* Mobile search */}
+        <div className="relative md:hidden">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+          <Input
+            type="search"
+            placeholder="Search repos, models, topics"
+            value={searchKeyword}
+            onChange={(e) => dispatch(setSearchKeyword(e.target.value))}
+            className="pl-9"
+          />
+        </div>
+
+        {/* Source */}
+        <div className="space-y-2">
+          <span className="block text-xs font-semibold text-[#526575]">Source</span>
+          <div className="flex flex-row gap-1 lg:flex-col">
             {sources.map((src) => {
               const isActive = selectedSource === src.value;
               return (
                 <button
                   key={src.value}
+                  type="button"
                   onClick={() => dispatch(setSource(src.value))}
-                  className={`px-4 py-2 rounded-xl font-medium text-sm transition-all duration-200 border ${
+                  className={`rounded-lg px-3 py-1.5 text-left text-[13px] transition-colors ${
                     isActive
-                      ? 'bg-cyan-500 text-slate-950 font-semibold border-cyan-400 shadow-lg shadow-cyan-500/25'
-                      : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-800'
+                      ? 'bg-[#EAF4FC] font-semibold text-[#1457D9]'
+                      : 'font-medium text-[#10202E] hover:bg-[#EAF4FC]/50'
                   }`}
                 >
                   {src.label}
@@ -49,82 +74,83 @@ export const TrendFilters: React.FC = () => {
               );
             })}
           </div>
+        </div>
 
-          {/* Search Bar */}
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search trends by title, keyword or AI category..."
-              value={searchKeyword}
-              onChange={(e) => dispatch(setSearchKeyword(e.target.value))}
-              className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-cyan-500 text-sm"
-            />
+        {/* Language */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#526575]">Language</span>
+            {selectedLanguage && (
+              <button
+                type="button"
+                onClick={() => dispatch(setLanguage(''))}
+                className="text-xs font-medium text-[#1457D9] hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+            {LANGUAGES.map((lang) => {
+              const checked = selectedLanguage === lang;
+              return (
+                <label
+                  key={lang}
+                  className="flex cursor-pointer items-center gap-2 text-[13px] text-[#10202E]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => dispatch(setLanguage(checked ? '' : lang))}
+                    className="h-4 w-4 rounded border-[#DFE8EF] accent-[#1457D9]"
+                  />
+                  <span>{lang}</span>
+                </label>
+              );
+            })}
           </div>
         </div>
 
-        {/* Bottom Row: Language Filter, Sort Options, View Mode */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-800/80 text-sm">
-          <div className="flex items-center space-x-3">
-            <Filter className="h-4 w-4 text-slate-400" />
-            <select
-              value={selectedLanguage}
-              onChange={(e) => dispatch(setLanguage(e.target.value))}
-              className="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-cyan-500"
-            >
-              <option value="">All Languages</option>
-              <option value="Python">Python</option>
-              <option value="Go">Go</option>
-              <option value="TypeScript">TypeScript</option>
-              <option value="Java">Java</option>
-              <option value="C++">C++</option>
-              <option value="Rust">Rust</option>
-            </select>
-
+        {/* Sort */}
+        <div className="space-y-2">
+          <span className="block text-xs font-semibold text-[#526575]">Sort</span>
+          <div className="flex items-center gap-1.5">
             <select
               value={sortBy}
               onChange={(e) => dispatch(setSortBy(e.target.value))}
-              className="bg-slate-800 border border-slate-700 text-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-cyan-500"
+              className="h-9 w-full rounded-lg border border-[#DFE8EF] bg-white px-2.5 text-[13px] font-medium text-[#10202E] focus:border-[#1457D9] focus:outline-none"
             >
-              <option value="stars">Sort by Stars</option>
-              <option value="score">Sort by AI Score</option>
-              <option value="created">Sort by Date</option>
-              <option value="title">Sort by Name</option>
+              <option value="score">Momentum</option>
+              <option value="stars">Stars</option>
+              <option value="created">Newest</option>
+              <option value="title">Name</option>
             </select>
-
-            <button
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
               onClick={() => dispatch(toggleSortDir())}
-              className="flex items-center space-x-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg text-slate-300 transition-colors"
-              title="Toggle sort direction"
+              title={`Sort ${sortDir === 'desc' ? 'descending' : 'ascending'}`}
+              className="shrink-0"
             >
               <ArrowUpDown className="h-3.5 w-3.5" />
-              <span className="uppercase text-xs font-semibold">{sortDir}</span>
-            </button>
-          </div>
-
-          {/* View Mode Switcher */}
-          <div className="flex items-center space-x-1 bg-slate-800 p-1 rounded-lg border border-slate-700">
-            <button
-              onClick={() => dispatch(setViewMode('grid'))}
-              className={`p-1.5 rounded ${
-                viewMode === 'grid' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-white'
-              }`}
-              title="Grid View"
-            >
-              <Grid className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => dispatch(setViewMode('list'))}
-              className={`p-1.5 rounded ${
-                viewMode === 'list' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-white'
-              }`}
-              title="List View"
-            >
-              <List className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </div>
+
+        {/* Include archived */}
+        <div className="border-t border-[#DFE8EF] pt-4">
+          <label className="flex cursor-pointer items-center justify-between gap-2 text-[13px] font-medium text-[#526575]">
+            <span>Include archived</span>
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(e) => onToggleArchived(e.target.checked)}
+              className="h-4 w-4 rounded border-[#DFE8EF] accent-[#1457D9]"
+            />
+          </label>
+        </div>
       </div>
-    </div>
+    </aside>
   );
 };

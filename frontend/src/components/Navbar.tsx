@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '@/store/store';
 import { clearCredentials } from '@/store/authSlice';
+import { setSearchKeyword } from '@/store/uiSlice';
 import { useIngestTrends } from '@/services/trendApi';
 import { useHasMounted } from '@/hooks/useHasMounted';
-import { Sparkles, Cpu, Layers, Github, LogIn, UserPlus, LogOut, User, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { TrendingUp, Search, LogIn, UserPlus, LogOut, User, RefreshCw, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -14,16 +17,31 @@ export const Navbar: React.FC = () => {
   const dispatch = useDispatch();
   const router = useRouter();
   const { isAuthenticated, user } = useSelector((state: RootState) => state.auth);
+  const searchKeyword = useSelector((state: RootState) => state.ui.searchKeyword);
   const { mutate: triggerIngest, isPending: isSyncing } = useIngestTrends();
   const [syncStatusMessage, setSyncStatusMessage] = useState<string | null>(null);
+  const [localSearch, setLocalSearch] = useState(searchKeyword);
   const hasMounted = useHasMounted();
   const isAdmin = Boolean(user?.roles?.includes('ROLE_ADMIN'));
+
+  useEffect(() => {
+    setLocalSearch(searchKeyword);
+  }, [searchKeyword]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (localSearch !== searchKeyword) {
+        dispatch(setSearchKeyword(localSearch));
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [localSearch, searchKeyword, dispatch]);
 
   const handleSyncTrends = () => {
     setSyncStatusMessage(null);
     triggerIngest(undefined, {
       onSuccess: (data) => {
-        setSyncStatusMessage(`Synced ${data.totalIngested} items!`);
+        setSyncStatusMessage(`Synced ${data.totalIngested}`);
         setTimeout(() => setSyncStatusMessage(null), 4000);
       },
       onError: () => {
@@ -39,106 +57,74 @@ export const Navbar: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-50 backdrop-blur-md bg-slate-900/80 border-b border-slate-800 text-slate-100">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Brand Logo */}
-        <Link href="/" className="flex items-center space-x-3">
-          <div className="p-2 bg-gradient-to-tr from-cyan-500 to-blue-600 rounded-xl shadow-lg shadow-cyan-500/20">
-            <Sparkles className="h-6 w-6 text-white" />
-          </div>
-          <div>
-            <span className="font-bold text-xl tracking-tight bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
-              AI Trend Explorer
-            </span>
-            <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-400 border border-cyan-800/50">
-              v1.0 Platform
-            </span>
-          </div>
+    <header className="sticky top-0 z-50 h-14 border-b border-[#DFE8EF] bg-white/95 backdrop-blur">
+      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+        <Link href="/" className="flex shrink-0 items-center gap-2.5">
+          <TrendingUp className="h-5 w-5 text-[#1457D9]" />
+          <span className="text-[16px] font-semibold tracking-tight text-[#10202E]">
+            AI Trend Explorer
+          </span>
         </Link>
 
-        {/* Right side */}
-        <div className="flex items-center space-x-3">
-          {/* Sync Live Trends Button — only for ROLE_ADMIN users, only after client mount */}
+        <div className="relative hidden max-w-[440px] flex-1 md:block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#526575]" />
+          <Input
+            type="search"
+            value={localSearch}
+            onChange={(e) => setLocalSearch(e.target.value)}
+            placeholder="Search repos, models, topics"
+            className="h-9 pl-9"
+          />
+        </div>
+
+        <div className="flex items-center gap-2.5">
           {hasMounted && isAuthenticated && isAdmin && (
-            <button
+            <Button
+              variant="outline"
+              size="sm"
               onClick={handleSyncTrends}
               disabled={isSyncing}
-              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                isSyncing
-                  ? 'bg-cyan-950/70 border-cyan-700/50 text-cyan-300 cursor-wait'
-                  : 'bg-gradient-to-r from-slate-800 to-slate-800/90 hover:from-cyan-950/40 hover:to-blue-950/40 border-cyan-800/40 hover:border-cyan-500/50 text-cyan-300 hover:text-cyan-200'
-              }`}
-              title="Fetch latest AI repositories & models from GitHub and HuggingFace"
+              title="Fetch latest AI repositories & models"
             >
               {isSyncing ? (
-                <RefreshCw className="h-3.5 w-3.5 animate-spin text-cyan-400" />
+                <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#1457D9]" />
               ) : syncStatusMessage ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               ) : (
-                <RefreshCw className="h-3.5 w-3.5 text-cyan-400" />
+                <RefreshCw className="h-3.5 w-3.5 text-[#1457D9]" />
               )}
               <span className="hidden sm:inline">
-                {isSyncing ? 'Syncing...' : syncStatusMessage || 'Sync Live Trends'}
+                {isSyncing ? 'Syncing…' : syncStatusMessage || 'Sync Live Trends'}
               </span>
-            </button>
+            </Button>
           )}
 
-          {/* Status Indicators */}
-          <div className="hidden lg:flex items-center space-x-2 text-xs text-slate-400">
-            <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-slate-800/80 border border-slate-700">
-              <Cpu className="h-3.5 w-3.5 text-emerald-400 mr-1" />
-              <span>System Online</span>
-            </span>
-          </div>
-
-          {/* GitHub Link */}
-          <a
-            href="https://github.com/Akshaysd592/ai-trend-explorer"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-            title="GitHub Repository"
-          >
-            <Github className="h-5 w-5" />
-          </a>
-
-          {/* Auth Buttons — suppressed until client mount to avoid hydration mismatch */}
           {hasMounted && (isAuthenticated && user ? (
-            <div className="flex items-center space-x-2">
-              {/* User Avatar */}
-              <div className="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700">
-                <div className="h-6 w-6 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center">
-                  <User className="h-3.5 w-3.5 text-white" />
-                </div>
-                <span className="text-xs font-medium text-slate-200">
+            <div className="flex items-center gap-2">
+              <div className="hidden items-center gap-2 rounded-lg border border-[#DFE8EF] bg-[#EAF4FC]/60 px-2.5 py-1 sm:flex">
+                <User className="h-3.5 w-3.5 text-[#1457D9]" />
+                <span className="text-xs font-medium text-[#10202E]">
                   {user.firstName} {user.lastName}
                 </span>
               </div>
-              {/* Logout */}
-              <button
-                onClick={handleLogout}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-900/40 border border-slate-700 hover:border-red-700/50 text-slate-300 hover:text-red-300 text-xs font-medium transition-colors"
-                title="Logout"
-              >
+              <Button variant="outline" size="sm" onClick={handleLogout}>
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Logout</span>
-              </button>
+              </Button>
             </div>
           ) : (
-            <div className="flex items-center space-x-2">
-              <Link
-                href="/login"
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-colors"
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                <span>Login</span>
+            <div className="flex items-center gap-2">
+              <Link href="/login">
+                <Button variant="outline" size="sm">
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>Sign in</span>
+                </Button>
               </Link>
-              <Link
-                href="/register"
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-semibold transition-all shadow-lg shadow-cyan-500/20"
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                <span>Sign Up</span>
+              <Link href="/register">
+                <Button size="sm">
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Sign up</span>
+                </Button>
               </Link>
             </div>
           ))}

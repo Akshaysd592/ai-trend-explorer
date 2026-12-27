@@ -2,34 +2,51 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '@/store/store';
-import { useTrends } from '@/services/trendApi';
-import { HeroSection } from '@/components/HeroSection';
+import { setLanguage, setSearchKeyword, setSource, setViewMode } from '@/store/uiSlice';
+import { useIngestTrends, useTrends } from '@/services/trendApi';
+import { useHasMounted } from '@/hooks/useHasMounted';
 import { TrendFilters } from '@/components/TrendFilters';
 import { TrendCard } from '@/components/TrendCard';
 import { Pagination } from '@/components/Pagination';
 import { IntelligenceChat } from '@/components/IntelligenceChat';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { buildTrendSparkline, formatCompactCount, formatMomentumScore } from '@/lib/utils';
 import {
-  Sparkles,
   AlertTriangle,
-  RefreshCw,
-  LogIn,
-  UserPlus,
-  TrendingUp,
-  Bot,
-  Zap,
-  Lock,
   ArrowRight,
+  Bot,
+  ChevronLeft,
+  ChevronRight,
   Database,
+  ExternalLink,
+  Filter,
+  Grid,
+  List,
+  LogIn,
+  MessageSquare,
+  RefreshCw,
+  TrendingUp,
+  UserPlus,
 } from 'lucide-react';
 
 export default function Home() {
-  const { isAuthenticated } = useSelector((state: RootState) => state.auth);
-
+  const dispatch = useDispatch();
+  const hasMounted = useHasMounted();
+  const { isAuthenticated, user } = useSelector((state: RootState) => state.auth);
   const { selectedSource, searchKeyword, selectedLanguage, sortBy, sortDir, page, viewMode } =
     useSelector((state: RootState) => state.ui);
+
   const [includeArchived, setIncludeArchived] = React.useState(false);
+  const [spotlightIndex, setSpotlightIndex] = React.useState(0);
+  const [assistantOpen, setAssistantOpen] = React.useState(true);
+
+  const isAdmin = Boolean(user?.roles?.includes('ROLE_ADMIN'));
+  const { mutate: triggerIngest, isPending: isSyncing } = useIngestTrends();
 
   const { data, isLoading, isError, error, refetch, isFetching } = useTrends(
     {
@@ -37,217 +54,476 @@ export default function Home() {
       language: selectedLanguage,
       q: searchKeyword,
       page,
-      size: 9,
+      size: 10,
       sortBy,
       sortDir,
       includeArchived,
     },
-    { enabled: isAuthenticated } // Only execute query when logged in
+    { enabled: hasMounted && isAuthenticated }
   );
 
   const trendList = data?.content || [];
 
-  // ============================================================================
-  // GUEST LANDING PAGE (UNAUTHENTICATED)
-  // ============================================================================
-  if (!isAuthenticated) {
+  React.useEffect(() => {
+    setSpotlightIndex(0);
+  }, [page, selectedSource, searchKeyword, selectedLanguage, sortBy, sortDir, includeArchived]);
+
+  const activeIndex = trendList.length > 0 ? Math.min(spotlightIndex, trendList.length - 1) : 0;
+  const spotlightTrend = trendList[activeIndex];
+  const remainingTrends = trendList.filter((_, idx) => idx !== activeIndex);
+  const sparkline = spotlightTrend ? buildTrendSparkline(spotlightTrend) : null;
+
+  const hasActiveFilters =
+    selectedSource !== 'ALL' || Boolean(searchKeyword.trim()) || Boolean(selectedLanguage);
+
+  const clearAllFilters = () => {
+    dispatch(setSource('ALL'));
+    dispatch(setSearchKeyword(''));
+    dispatch(setLanguage(''));
+    setIncludeArchived(false);
+  };
+
+  const stepSpotlight = (delta: number) => {
+    if (trendList.length === 0) return;
+    setSpotlightIndex((prev) => (prev + delta + trendList.length) % trendList.length);
+  };
+
+  // Prevent hydration mismatch before client auth state loads
+  if (!hasMounted) {
     return (
-      <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
-        <HeroSection />
-
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-          {/* Main Call to Action Container */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-slate-900 via-slate-900/90 to-slate-950 border border-slate-800 p-8 sm:p-12 text-center shadow-2xl">
-            <div className="absolute inset-0 bg-cyan-500/5 backdrop-blur-3xl pointer-events-none" />
-            
-            <div className="max-w-2xl mx-auto space-y-6 relative z-10">
-              <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-semibold uppercase tracking-wider">
-                <Lock className="h-3.5 w-3.5" />
-                <span>Authentication Required</span>
-              </div>
-
-              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-                Unlock Live AI Trend Intelligence
-              </h2>
-
-              <p className="text-slate-300 text-base leading-relaxed">
-                Please sign in or create an account to explore the real-time AI repository index, apply advanced filters, view detailed AI scores, and trigger live data syncs.
-              </p>
-
-              {/* Action Buttons */}
-              <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
-                <Link
-                  href="/login"
-                  className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold text-sm transition-all shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40"
-                >
-                  <LogIn className="h-4 w-4" />
-                  <span>Sign In to Access</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-
-                <Link
-                  href="/register"
-                  className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-6 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-medium text-sm transition-colors"
-                >
-                  <UserPlus className="h-4 w-4 text-cyan-400" />
-                  <span>Create Free Account</span>
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          {/* Feature Showcase Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-3">
-              <div className="h-10 w-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
-                <TrendingUp className="h-5 w-5" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-100">Multi-Source Ingestion</h3>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                Automatically aggregates trending repositories from GitHub and open-source models from Hugging Face.
-              </p>
-            </div>
-
-            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-3">
-              <div className="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                <Bot className="h-5 w-5" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-100">AI-Powered Analytics</h3>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                Request Gemini analysis for a trend, then ask grounded questions across collected projects and models.
-              </p>
-            </div>
-
-            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 space-y-3">
-              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                <Zap className="h-5 w-5" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-100">Instant Filters & Search</h3>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                Filter by programming language, star counts, model downloads, or topic keywords in real time.
-              </p>
-            </div>
-          </div>
-        </main>
+      <div className="mx-auto max-w-[1440px] space-y-6 bg-white p-6 sm:p-10">
+        <Skeleton className="h-[280px] w-full rounded-[20px]" />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <Skeleton className="h-44 rounded-[14px]" />
+          <Skeleton className="h-44 rounded-[14px]" />
+          <Skeleton className="h-44 rounded-[14px]" />
+        </div>
       </div>
     );
   }
 
   // ============================================================================
-  // AUTHENTICATED DASHBOARD VIEW
+  // GUEST / LOGGED-OUT PRODUCT HOME PAGE
+  // ============================================================================
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-[calc(100vh-56px)] bg-white">
+        <div className="mx-auto max-w-6xl space-y-10 px-4 py-10 sm:px-6 sm:py-14">
+          {/* Product Hero Banner */}
+          <section className="rounded-[20px] bg-[#EAF4FC] p-8 sm:p-12">
+            <div className="grid items-center gap-8 lg:grid-cols-12">
+              <div className="space-y-5 lg:col-span-7">
+                <Badge>AI Repository &amp; Model Intelligence</Badge>
+                <h1 className="text-3xl font-semibold tracking-tight text-[#10202E] sm:text-5xl sm:leading-tight">
+                  Track what is actually accelerating in AI.
+                </h1>
+                <p className="max-w-xl text-base leading-relaxed text-[#526575]">
+                  AI Trend Explorer aggregates trending open-source repositories and AI models,
+                  scores their momentum, and pairs live metrics with a grounded RAG assistant.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <Link href="/login">
+                    <Button size="lg">
+                      <LogIn className="h-4 w-4" />
+                      <span>Sign in to dashboard</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </Link>
+                  <Link href="/register">
+                    <Button variant="outline" size="lg">
+                      <UserPlus className="h-4 w-4" />
+                      <span>Create free account</span>
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+
+              {/* Product Preview Card */}
+              <div className="lg:col-span-5">
+                <Card className="border-[#D3E5F8] bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <Badge>Repositories &amp; Models</Badge>
+                    <span className="text-xs font-semibold text-[#1457D9]">Live Momentum</span>
+                  </div>
+                  <h2 className="mt-3 text-xl font-semibold text-[#10202E]">
+                    Unified Trend Workspace
+                  </h2>
+                  <p className="mt-1 text-sm text-[#526575]">
+                    Sign in to unlock the Spotlight view, language filters, and streaming AI assistant.
+                  </p>
+                  <svg viewBox="0 0 320 80" className="mt-4 h-20 w-full text-[#1457D9]">
+                    <polygon
+                      points="6,68 58,58 110,52 162,40 214,30 266,18 312,10 312,76 6,76"
+                      fill="#EAF4FC"
+                    />
+                    <polyline
+                      points="6,68 58,58 110,52 162,40 214,30 266,18 312,10"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx="312" cy="10" r="4" fill="currentColor" />
+                  </svg>
+                </Card>
+              </div>
+            </div>
+          </section>
+
+          {/* Product Highlights */}
+          <section className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            <Card>
+              <CardHeader>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAF4FC] text-[#1457D9]">
+                  <TrendingUp className="h-5 w-5" />
+                </div>
+                <CardTitle className="pt-2 text-lg">Multi-Source Momentum</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm leading-relaxed text-[#526575]">
+                  Combines repository stars, forks, model downloads, and community likes into a single ranked view.
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAF4FC] text-[#1457D9]">
+                  <Bot className="h-5 w-5" />
+                </div>
+                <CardTitle className="pt-2 text-lg">Streaming AI Assistant</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm leading-relaxed text-[#526575]">
+                  Ask multi-turn questions backed by SQL analytics, pgvector embeddings, and indexed project READMEs.
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAF4FC] text-[#1457D9]">
+                  <Filter className="h-5 w-5" />
+                </div>
+                <CardTitle className="pt-2 text-lg">Fast Filtering &amp; History</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm leading-relaxed text-[#526575]">
+                  Slice by source, language, or momentum score, and include archived snapshots whenever you need historical context.
+                </p>
+              </CardContent>
+            </Card>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // AUTHENTICATED AIRY SPOTLIGHT DASHBOARD
   // ============================================================================
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950">
-      <HeroSection />
-      <TrendFilters />
+    <div className="mx-auto flex min-h-[calc(100vh-56px)] max-w-[1440px] flex-col bg-white lg:flex-row">
+      <TrendFilters
+        includeArchived={includeArchived}
+        onToggleArchived={setIncludeArchived}
+      />
 
-      {/* Main Content Grid */}
-      <section className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        <IntelligenceChat includeArchived={includeArchived} />
+      {/* Center Workspace */}
+      <section className="flex min-w-0 flex-1 flex-col gap-6 p-5 sm:p-8">
+        {/* Title + Stepper + Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <h1 className="text-[24px] font-semibold tracking-tight text-[#10202E]">
+              Trending now
+            </h1>
+            {trendList.length > 0 && (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => stepSpotlight(-1)}
+                  aria-label="Previous trend"
+                  className="h-9 w-9"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <span className="text-[13px] font-medium tabular-nums text-[#526575]">
+                  {activeIndex + 1} of {trendList.length}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => stepSpotlight(1)}
+                  aria-label="Next trend"
+                  className="h-9 w-9"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+          </div>
 
-        {/* Active Refreshing Indicator */}
-        <div className="flex flex-wrap justify-between items-center gap-3 text-xs text-slate-400">
-          <span>
-            {trendList.length > 0
-              ? `Displaying ${trendList.length} AI trends${includeArchived ? ' (including archived)' : ''}`
-              : 'Searching repository...'}
-          </span>
-          <div className="flex items-center gap-4">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeArchived}
-                onChange={(event) => setIncludeArchived(event.target.checked)}
-                className="accent-cyan-500"
-              />
-              Include past trends
-            </label>
-            <button
+          <div className="flex items-center gap-2">
+            <div className="flex items-center rounded-lg border border-[#DFE8EF] bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => dispatch(setViewMode('grid'))}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-[#EAF4FC] text-[#1457D9]'
+                    : 'text-[#526575] hover:text-[#10202E]'
+                }`}
+                title="Grid view"
+              >
+                <Grid className="h-3.5 w-3.5" />
+                <span>Grid</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch(setViewMode('list'))}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-[#EAF4FC] text-[#1457D9]'
+                    : 'text-[#526575] hover:text-[#10202E]'
+                }`}
+                title="List view"
+              >
+                <List className="h-3.5 w-3.5" />
+                <span>List</span>
+              </button>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => refetch()}
               disabled={isFetching}
-              className="flex items-center space-x-1 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-400 disabled:opacity-50 transition-colors border border-slate-700"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-              <span>{isFetching ? 'Refreshing...' : 'Refresh Data'}</span>
-            </button>
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin text-[#1457D9]' : ''}`} />
+              <span className="hidden sm:inline">{isFetching ? 'Refreshing' : 'Refresh'}</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant={assistantOpen ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => setAssistantOpen((open) => !open)}
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>Assistant</span>
+            </Button>
           </div>
         </div>
 
-        {/* Loading Skeletons */}
+        {/* Loading State */}
         {isLoading && (
-          <div
-            className={
-              viewMode === 'grid'
-                ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
-                : 'space-y-4'
-            }
-          >
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="bg-slate-900 border border-slate-800 rounded-2xl p-6 h-64 animate-pulse space-y-4"
-              >
-                <div className="flex justify-between items-center">
-                  <div className="h-5 w-24 bg-slate-800 rounded-full" />
-                  <div className="h-5 w-20 bg-slate-800 rounded-full" />
-                </div>
-                <div className="h-6 w-3/4 bg-slate-800 rounded" />
-                <div className="space-y-2">
-                  <div className="h-4 w-full bg-slate-800/60 rounded" />
-                  <div className="h-4 w-5/6 bg-slate-800/60 rounded" />
-                </div>
-              </div>
-            ))}
+          <div className="space-y-6">
+            <Skeleton className="h-[340px] w-full rounded-[20px]" />
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <Skeleton className="h-44 rounded-[14px]" />
+              <Skeleton className="h-44 rounded-[14px]" />
+              <Skeleton className="h-44 rounded-[14px]" />
+            </div>
           </div>
         )}
 
         {/* Error State */}
         {isError && (
-          <div className="bg-red-950/30 border border-red-900/50 rounded-2xl p-8 text-center space-y-4 max-w-lg mx-auto">
-            <AlertTriangle className="h-10 w-10 text-red-400 mx-auto" />
-            <div>
-              <h3 className="text-lg font-bold text-red-200">Unable to Connect to API Gateway</h3>
-              <p className="text-sm text-red-300/80 mt-1">
-                {(error as Error)?.message || 'The API Gateway is temporarily unreachable. Please try again later.'}
-              </p>
-            </div>
-            <button
-              onClick={() => refetch()}
-              className="inline-flex items-center space-x-2 px-4 py-2 bg-red-900/50 hover:bg-red-800/60 border border-red-700/60 rounded-xl text-xs font-semibold text-red-100 transition-colors"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Retry Request</span>
-            </button>
-          </div>
-        )}
-
-        {/* Empty State */}
-        {!isLoading && !isError && trendList.length === 0 && (
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-12 text-center space-y-3 max-w-md mx-auto">
-            <Sparkles className="h-10 w-10 text-cyan-400 mx-auto" />
-            <h3 className="text-lg font-bold text-slate-200">No AI Trends Found</h3>
-            <p className="text-sm text-slate-400">
-              No trends matched your selected filters or search query. Try resetting your search filters.
+          <Card className="mx-auto max-w-lg border-red-200 bg-red-50 p-8 text-center">
+            <AlertTriangle className="mx-auto h-9 w-9 text-red-600" />
+            <h2 className="mt-3 text-lg font-semibold text-red-900">Unable to load trends</h2>
+            <p className="mt-1 text-sm text-red-700">
+              {(error as Error)?.message || 'The API Gateway is temporarily unreachable.'}
             </p>
-          </div>
+            <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-4">
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </Button>
+          </Card>
         )}
 
-        {/* Results Grid / List */}
-        {!isLoading && !isError && trendList.length > 0 && (
-          <div className="space-y-8">
-            <div
-              className={
-                viewMode === 'grid'
-                  ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
-                  : 'space-y-4'
-              }
-            >
-              {trendList.map((trend) => (
-                <TrendCard key={trend.id} trend={trend} viewMode={viewMode || 'grid'} />
-              ))}
+        {/* Empty / No Trends Available Fallback */}
+        {!isLoading && !isError && trendList.length === 0 && (
+          <Card className="mx-auto max-w-lg border-[#DFE8EF] bg-[#EAF4FC]/45 p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAF4FC] text-[#1457D9]">
+              <Database className="h-6 w-6" />
             </div>
+            <h2 className="mt-4 text-lg font-semibold text-[#10202E]">
+              {hasActiveFilters ? 'No trends match your filters' : 'No trends available yet'}
+            </h2>
+            <p className="mt-1.5 text-sm text-[#526575]">
+              {hasActiveFilters
+                ? 'Try clearing your source, language, or search keyword filters to see all collected trends.'
+                : 'No repositories or models have been ingested yet. Refresh or sync live trends to populate the dashboard.'}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              {hasActiveFilters && (
+                <Button variant="default" size="sm" onClick={clearAllFilters}>
+                  Clear filters
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+                <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+                Refresh
+              </Button>
+              {isAdmin && !hasActiveFilters && (
+                <Button
+                  size="sm"
+                  disabled={isSyncing}
+                  onClick={() => triggerIngest(undefined, { onSuccess: () => refetch() })}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                  {isSyncing ? 'Syncing…' : 'Sync Live Trends'}
+                </Button>
+              )}
+            </div>
+          </Card>
+        )}
 
-            {/* Pagination Controls */}
+        {/* Spotlight + Remaining Cards */}
+        {!isLoading && !isError && spotlightTrend && (
+          <div className="space-y-6">
+            {/* #1 Spotlight Card */}
+            <article className="flex flex-col justify-between gap-6 rounded-[20px] bg-[#EAF4FC] p-6 sm:p-8">
+              <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-start">
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[13px] font-semibold text-[#1457D9]">
+                      #{page * 10 + activeIndex + 1}
+                    </span>
+                    {spotlightTrend.source === 'GITHUB' ? (
+                      <Badge variant="github">GitHub</Badge>
+                    ) : (
+                      <Badge variant="huggingface">Hugging Face</Badge>
+                    )}
+                    {spotlightTrend.trendStatus === 'ARCHIVED' && (
+                      <Badge variant="secondary">Archived</Badge>
+                    )}
+                    {spotlightTrend.language && (
+                      <span className="text-[13px] font-medium text-[#526575]">
+                        {spotlightTrend.language}
+                      </span>
+                    )}
+                  </div>
+
+                  <Link href={`/trends/${spotlightTrend.id}`} className="group block">
+                    <h2 className="truncate text-2xl font-semibold tracking-tight text-[#10202E] group-hover:text-[#1457D9] sm:text-[34px] sm:leading-tight">
+                      {spotlightTrend.title}
+                    </h2>
+                  </Link>
+
+                  <p className="line-clamp-2 max-w-2xl text-[15px] leading-relaxed text-[#526575]">
+                    {spotlightTrend.aiSummary || spotlightTrend.description || 'No description available.'}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 flex-col items-start sm:items-end">
+                  <span className="text-5xl font-semibold leading-none tabular-nums text-[#10202E] sm:text-[72px]">
+                    {formatMomentumScore(spotlightTrend.trendScore)}
+                  </span>
+                  <span className="mt-1 text-[13px] font-medium text-[#526575]">
+                    Momentum score
+                  </span>
+                </div>
+              </div>
+
+              {/* 7-day SVG Momentum Sparkline */}
+              {sparkline && (
+                <div className="space-y-1.5">
+                  <svg viewBox="0 0 700 120" className="h-[110px] w-full text-[#1457D9]">
+                    <polygon points={sparkline.areaPoints} fill="#D3E5F8" />
+                    <polyline
+                      points={sparkline.linePoints}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx={sparkline.lastX} cy={sparkline.lastY} r="5" fill="currentColor" />
+                  </svg>
+                  <div className="flex items-center justify-between text-[12px] text-[#526575]">
+                    {sparkline.dayLabels.map((day) => (
+                      <span key={day}>{day}</span>
+                    ))}
+                    <span className="font-semibold text-[#1457D9]">
+                      {spotlightTrend.aiCategory || 'Trending trajectory'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Spotlight Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#D3E5F8] pt-4">
+                <div className="flex flex-wrap items-center gap-4 text-[13px]">
+                  <span className="font-semibold tabular-nums text-[#10202E]">
+                    {formatCompactCount(spotlightTrend.stars)}{' '}
+                    {spotlightTrend.source === 'HUGGING_FACE' ? 'likes' : 'stars'}
+                  </span>
+                  <span className="font-medium tabular-nums text-[#526575]">
+                    {spotlightTrend.source === 'HUGGING_FACE' && !spotlightTrend.forks
+                      ? '—'
+                      : `${formatCompactCount(spotlightTrend.forks)} forks`}
+                  </span>
+                  {spotlightTrend.topics && spotlightTrend.topics.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {spotlightTrend.topics.slice(0, 3).map((topic, idx) => (
+                        <Badge key={idx} variant="outline" className="border-white bg-white">
+                          {topic}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Link href={`/trends/${spotlightTrend.id}`}>
+                    <Button variant="outline" size="sm">
+                      Details
+                    </Button>
+                  </Link>
+                  <a
+                    href={spotlightTrend.repositoryUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Button size="sm">
+                      <span>
+                        {spotlightTrend.source === 'GITHUB'
+                          ? 'View on GitHub'
+                          : 'View on Hugging Face'}
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Button>
+                  </a>
+                </div>
+              </div>
+            </article>
+
+            {/* Remaining Cards / List Rows */}
+            {remainingTrends.length > 0 && (
+              <div
+                className={
+                  viewMode === 'grid'
+                    ? 'grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3'
+                    : 'overflow-hidden rounded-[14px] border border-[#DFE8EF]'
+                }
+              >
+                {remainingTrends.map((trend) => (
+                  <TrendCard
+                    key={trend.id}
+                    trend={trend}
+                    viewMode={viewMode || 'grid'}
+                  />
+                ))}
+              </div>
+            )}
+
             {data && (
               <Pagination
                 totalPages={data.totalPages}
@@ -258,6 +534,15 @@ export default function Home() {
           </div>
         )}
       </section>
+
+      {/* Right Assistant Drawer */}
+      {assistantOpen && (
+        <IntelligenceChat
+          includeArchived={includeArchived}
+          isAuthenticated={isAuthenticated}
+          spotlightTitle={spotlightTrend?.title}
+        />
+      )}
     </div>
   );
 }
