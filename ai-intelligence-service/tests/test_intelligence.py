@@ -12,6 +12,7 @@ from app.indexer_worker import _index_event
 from app.main import app
 from app.services import query_router, sql_analytics
 from app.services.chunking import chunk_text_with_overlap
+from app.services.readme_fetcher import build_raw_readme_url, clean_markdown_text
 
 
 def _create_test_session():
@@ -172,6 +173,24 @@ def test_scheduler_defaults_and_lifespan():
     with TestClient(app) as client:
         res = client.get("/health")
         assert res.status_code in (200, 503) or "status" in res.json()
+
+
+def test_readme_url_resolution_and_cleaning():
+    assert (
+        build_raw_readme_url("GITHUB", "https://github.com/ollama/ollama")
+        == "https://raw.githubusercontent.com/ollama/ollama/HEAD/README.md"
+    )
+    assert (
+        build_raw_readme_url("HUGGING_FACE", "https://huggingface.co/BAAI/bge-m3")
+        == "https://huggingface.co/BAAI/bge-m3/raw/main/README.md"
+    )
+    assert build_raw_readme_url("GITHUB", None) is None
+
+    raw = "# Title\n![badge](https://img.shields.io/badge.svg)\n<p>Run <b>local</b> [LLMs](https://ollama.com).</p>"
+    cleaned = clean_markdown_text(raw)
+    assert "badge.svg" not in cleaned
+    assert "<p>" not in cleaned
+    assert "Run local LLMs." in cleaned
 
 
 @pytest.mark.asyncio

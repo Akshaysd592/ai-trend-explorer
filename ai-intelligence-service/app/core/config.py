@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # Overlapping text chunking settings (characters)
     chunk_size: int = 600
     chunk_overlap: int = 120
+    index_readme_enabled: bool = True
+    readme_max_chars: int = 4000
+    readme_fetch_timeout_seconds: float = 8.0
 
     # Daily background indexing scheduler
     auto_index_enabled: bool = True
