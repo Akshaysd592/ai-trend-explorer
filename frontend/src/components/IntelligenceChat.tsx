@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Bot, Send, Sparkles } from 'lucide-react';
-import { askIntelligence, IntelligenceSource } from '@/services/trendApi';
+import { Bot, RotateCcw, Send, Sparkles } from 'lucide-react';
+import { IntelligenceSource, streamIntelligence } from '@/services/trendApi';
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -14,11 +14,30 @@ interface IntelligenceChatProps {
   includeArchived: boolean;
 }
 
+const SESSION_STORAGE_KEY = 'ai_trend_intelligence_session_id';
+
 export function IntelligenceChat({ includeArchived }: IntelligenceChatProps) {
   const [question, setQuestion] = React.useState('');
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
+  const [sessionId, setSessionId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem(SESSION_STORAGE_KEY);
+      if (saved) setSessionId(saved);
+    }
+  }, []);
+
+  function resetConversation() {
+    setMessages([]);
+    setSessionId(null);
+    setError(null);
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+  }
 
   async function submitQuestion(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,15 +48,58 @@ export function IntelligenceChat({ includeArchived }: IntelligenceChatProps) {
 
     setQuestion('');
     setError(null);
-    setMessages((current) => [...current, { role: 'user', content: submittedQuestion }]);
+    setMessages((current) => [
+      ...current,
+      { role: 'user', content: submittedQuestion },
+      { role: 'assistant', content: '' },
+    ]);
     setIsLoading(true);
+
     try {
-      const result = await askIntelligence(submittedQuestion, includeArchived);
-      setMessages((current) => [
-        ...current,
-        { role: 'assistant', content: result.answer, sources: result.sources },
-      ]);
+      await streamIntelligence(submittedQuestion, includeArchived, sessionId, {
+        onMetadata: (meta) => {
+          if (meta.session_id) {
+            setSessionId(meta.session_id);
+            if (typeof window !== 'undefined') {
+              sessionStorage.setItem(SESSION_STORAGE_KEY, meta.session_id);
+            }
+          }
+          setMessages((current) => {
+            const next = [...current];
+            const last = next[next.length - 1];
+            if (last?.role === 'assistant') {
+              next[next.length - 1] = { ...last, sources: meta.sources };
+            }
+            return next;
+          });
+        },
+        onToken: (token) => {
+          setMessages((current) => {
+            const next = [...current];
+            const last = next[next.length - 1];
+            if (last?.role === 'assistant') {
+              next[next.length - 1] = { ...last, content: last.content + token };
+            }
+            return next;
+          });
+        },
+        onDone: (payload) => {
+          if (payload.session_id) {
+            setSessionId(payload.session_id);
+            if (typeof window !== 'undefined') {
+              sessionStorage.setItem(SESSION_STORAGE_KEY, payload.session_id);
+            }
+          }
+        },
+      });
     } catch (requestError) {
+      setMessages((current) => {
+        const last = current[current.length - 1];
+        if (last?.role === 'assistant' && !last.content) {
+          return current.slice(0, -1);
+        }
+        return current;
+      });
       setError(
         requestError instanceof Error
           ? requestError.message
@@ -50,17 +112,31 @@ export function IntelligenceChat({ includeArchived }: IntelligenceChatProps) {
 
   return (
     <section className="rounded-2xl border border-cyan-900/60 bg-slate-900/80 p-5 sm:p-6 space-y-4">
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-2 text-cyan-300">
-          <Sparkles className="h-5 w-5" />
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-2 text-cyan-300">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-white">Ask about AI trends</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              Answers stream live using collected trend data and cite the records they are based on.
+              {includeArchived ? ' Past trends are included.' : ' Current trends are included by default.'}
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-lg font-bold text-white">Ask about AI trends</h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Answers use collected trend data and cite the records they are based on.
-            {includeArchived ? ' Past trends are included.' : ' Current trends are included by default.'}
-          </p>
-        </div>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            onClick={resetConversation}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-600 hover:text-white disabled:opacity-50"
+            title="Start a fresh conversation"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            New chat
+          </button>
+        )}
       </div>
 
       {messages.length > 0 && (
@@ -71,7 +147,9 @@ export function IntelligenceChat({ includeArchived }: IntelligenceChatProps) {
                 {message.role === 'assistant' && <Bot className="h-4 w-4 text-cyan-400" />}
                 <span>{message.role === 'user' ? 'You' : 'Trend assistant'}</span>
               </div>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-200">{message.content}</p>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-200">
+                {message.content || (isLoading && index === messages.length - 1 ? 'Searching trend data…' : '')}
+              </p>
               {message.sources && message.sources.length > 0 && (
                 <ul className="space-y-1 border-l border-slate-700 pl-3">
                   {message.sources.map((source) => (
@@ -97,7 +175,6 @@ export function IntelligenceChat({ includeArchived }: IntelligenceChatProps) {
               )}
             </div>
           ))}
-          {isLoading && <p className="text-sm text-cyan-300">Searching trend data…</p>}
         </div>
       )}
 

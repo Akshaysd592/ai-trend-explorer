@@ -242,13 +242,16 @@ com.aitrend.trend/
 |---|---|---|---|
 | `POST` | `/api/v1/analysis/trend/{id}` | None | Trigger on-demand Gemini AI analysis for a specific trend |
 
-### 4. AI Intelligence Service
+### 4. AI Intelligence Service (`/api/v1/intelligence`)
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/v1/intelligence/chat` | Answer a question from trend data; accepts `include_archived` |
-| `GET` | `/api/v1/intelligence/analytics/top-repos` | Top GitHub projects; accepts `include_archived` |
-| `GET` | `/api/v1/intelligence/analytics/trending-models` | Top Hugging Face models; accepts `include_archived` |
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/intelligence/chat` | Bearer | Multi-turn RAG + SQL chat; accepts `include_archived`, `session_id` |
+| `POST` | `/api/v1/intelligence/chat/stream` | Bearer | Real-time SSE token streaming (`metadata`, `token`, `done`) |
+| `GET` | `/api/v1/intelligence/chat/{session_id}/history` | Bearer | Retrieve recent conversation turns for a session |
+| `POST` | `/api/v1/intelligence/index` | Admin | Trigger overlapping chunk & README indexing (`ROLE_ADMIN`) |
+| `GET` | `/api/v1/intelligence/analytics/top-repos` | Bearer | Top GitHub projects (TTL cached); accepts `language`, `include_archived` |
+| `GET` | `/api/v1/intelligence/analytics/trending-models` | Bearer | Top Hugging Face models (TTL cached); accepts `include_archived` |
 
 ---
 

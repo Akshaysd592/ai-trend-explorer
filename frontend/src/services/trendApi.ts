@@ -30,14 +30,22 @@ export interface IntelligenceSource {
 }
 
 export interface IntelligenceAnswer {
+  session_id?: string;
   answer: string;
   intent: string;
   sources: IntelligenceSource[];
 }
 
+export interface StreamIntelligenceCallbacks {
+  onMetadata?: (meta: { session_id: string; intent: string; sources: IntelligenceSource[] }) => void;
+  onToken?: (token: string) => void;
+  onDone?: (payload: { session_id: string; intent: string; answer: string }) => void;
+}
+
 export async function askIntelligence(
   question: string,
-  includeArchived: boolean
+  includeArchived: boolean,
+  sessionId?: string | null
 ): Promise<IntelligenceAnswer> {
   const response = await fetch(`${API_BASE_URL}/api/v1/intelligence/chat`, {
     method: 'POST',
@@ -45,13 +53,90 @@ export async function askIntelligence(
       'Content-Type': 'application/json',
       ...getAuthHeaders(),
     },
-    body: JSON.stringify({ question, include_archived: includeArchived }),
+    body: JSON.stringify({
+      question,
+      include_archived: includeArchived,
+      ...(sessionId ? { session_id: sessionId } : {}),
+    }),
   });
   if (!response.ok) {
     const detail = await response.text();
     throw new Error(detail || `Intelligence request failed: ${response.statusText}`);
   }
   return response.json();
+}
+
+export async function streamIntelligence(
+  question: string,
+  includeArchived: boolean,
+  sessionId: string | null,
+  callbacks: StreamIntelligenceCallbacks
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/intelligence/chat/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify({
+      question,
+      include_archived: includeArchived,
+      ...(sessionId ? { session_id: sessionId } : {}),
+    }),
+  });
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Please sign in to chat with the AI Trend Assistant.');
+    }
+    const detail = await response.text();
+    throw new Error(detail || `Intelligence stream failed: ${response.statusText}`);
+  }
+
+  if (!response.body) {
+    throw new Error('Streaming response body is unavailable.');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const processBlock = (block: string) => {
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const payload = JSON.parse(dataLines.join('\n'));
+    if (eventName === 'metadata') {
+      callbacks.onMetadata?.(payload);
+    } else if (eventName === 'token') {
+      callbacks.onToken?.(payload.token ?? '');
+    } else if (eventName === 'done') {
+      callbacks.onDone?.(payload);
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const blocks = buffer.split('\n\n');
+    buffer = blocks.pop() ?? '';
+    for (const block of blocks) {
+      if (block.trim()) {
+        processBlock(block);
+      }
+    }
+  }
+  if (buffer.trim()) {
+    processBlock(buffer);
+  }
 }
 
 export async function fetchTrends(params: GetTrendsParams): Promise<PagedResult<Trend>> {
