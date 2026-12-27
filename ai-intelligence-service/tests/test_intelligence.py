@@ -235,3 +235,27 @@ def test_multi_turn_session_history():
     finally:
         app.dependency_overrides.clear()
         db.close()
+
+
+def test_chat_stream_endpoint():
+    db = _create_test_session()
+
+    def override_get_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        client = TestClient(app)
+        with client.stream("POST", "/api/v1/intelligence/chat/stream", json={"question": "who are you"}) as res:
+            assert res.status_code == 200
+            assert "text/event-stream" in res.headers["content-type"]
+            body = "".join(res.iter_text())
+            assert "event: metadata" in body
+            assert "event: token" in body
+            assert "event: done" in body
+    finally:
+        app.dependency_overrides.clear()
+        db.close()

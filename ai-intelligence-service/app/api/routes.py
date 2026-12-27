@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -73,6 +74,29 @@ async def chat_with_trends(
         settings=settings,
         include_archived=payload.include_archived,
         session_id=payload.session_id,
+    )
+
+
+@router.post(
+    "/api/v1/intelligence/chat/stream",
+    dependencies=[Depends(verify_internal_service_token)],
+    tags=["Intelligence"],
+)
+async def stream_chat_with_trends(
+    payload: ChatRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    return StreamingResponse(
+        query_router.stream_question(
+            db=db,
+            question=payload.question,
+            settings=settings,
+            include_archived=payload.include_archived,
+            session_id=payload.session_id,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
