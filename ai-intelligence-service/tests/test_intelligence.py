@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
-from app.db.models import TrendReadModel
+from app.db.models import AiChatMessage, TrendReadModel
 from app.db.session import get_db
 from app.indexer_worker import _index_event
 from app.main import app
@@ -21,8 +21,9 @@ def _create_test_session():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    # Create only the trends read table (SQLite does not support pgvector's VECTOR type)
+    # Create tables without pgvector's VECTOR type (SQLite does not support VECTOR)
     TrendReadModel.__table__.create(bind=engine)
+    AiChatMessage.__table__.create(bind=engine)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     db = SessionLocal()
     now = datetime.utcnow()
@@ -198,3 +199,39 @@ def test_readme_url_resolution_and_cleaning():
 async def test_index_event_rejects_invalid_trend_id(trend_id):
     with pytest.raises(ValueError, match="positive integer trendId"):
         await _index_event({"trendId": trend_id})
+
+
+def test_multi_turn_session_history():
+    db = _create_test_session()
+
+    def override_get_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        client = TestClient(app)
+        res1 = client.post("/api/v1/intelligence/chat", json={"question": "who are you"})
+        assert res1.status_code == 200
+        session_id = res1.json()["session_id"]
+        assert session_id
+
+        res2 = client.post(
+            "/api/v1/intelligence/chat",
+            json={"question": "Show the top GitHub repositories by stars", "session_id": session_id},
+        )
+        assert res2.status_code == 200
+        assert res2.json()["session_id"] == session_id
+
+        hist = client.get(f"/api/v1/intelligence/chat/{session_id}/history")
+        assert hist.status_code == 200
+        messages = hist.json()["messages"]
+        assert len(messages) == 4
+        assert messages[0]["role"] == "user"
+        assert messages[1]["role"] == "assistant"
+        assert messages[2]["content"] == "Show the top GitHub repositories by stars"
+    finally:
+        app.dependency_overrides.clear()
+        db.close()

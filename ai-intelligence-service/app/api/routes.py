@@ -16,6 +16,7 @@ router = APIRouter()
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=1000)
     include_archived: bool = False
+    session_id: str | None = Field(default=None, max_length=64)
 
 
 class SourceReference(BaseModel):
@@ -31,6 +32,7 @@ class SourceReference(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    session_id: str
     answer: str
     intent: str
     sources: list[SourceReference]
@@ -70,7 +72,24 @@ async def chat_with_trends(
         question=payload.question,
         settings=settings,
         include_archived=payload.include_archived,
+        session_id=payload.session_id,
     )
+
+
+@router.get(
+    "/api/v1/intelligence/chat/{session_id}/history",
+    dependencies=[Depends(verify_internal_service_token)],
+    tags=["Intelligence"],
+)
+def get_chat_history(
+    session_id: str,
+    limit: int = Query(default=20, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    return {
+        "session_id": session_id,
+        "messages": query_router.get_session_history(db=db, session_id=session_id, limit=limit),
+    }
 
 
 @router.post(

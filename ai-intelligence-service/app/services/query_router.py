@@ -1,12 +1,15 @@
 import json
 import logging
 import re
+import uuid
 from enum import Enum
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.db.models import AiChatMessage
 from app.services import indexing_service, sql_analytics
 from app.services.embedding_factory import EmbeddingProvider, build_embedding_provider
 from app.services.llm_factory import LLMProvider, build_llm_provider
@@ -152,6 +155,51 @@ async def _retrieve_vector_evidence(
         return []
 
 
+def get_session_history(
+    db: Session,
+    session_id: str,
+    limit: int = 6,
+) -> list[dict[str, str]]:
+    """Load the most recent conversation turns in chronological order."""
+    try:
+        rows = list(
+            db.scalars(
+                select(AiChatMessage)
+                .where(AiChatMessage.session_id == session_id)
+                .order_by(AiChatMessage.id.desc())
+                .limit(limit)
+            ).all()
+        )
+        return [
+            {"role": row.role, "content": row.content}
+            for row in reversed(rows)
+        ]
+    except Exception as exc:
+        logger.debug("Chat history load skipped (%s: %s)", type(exc).__name__, exc)
+        return []
+
+
+def _save_chat_turn(
+    db: Session,
+    session_id: str,
+    question: str,
+    answer: str,
+    intent: str,
+) -> None:
+    """Persist user question and assistant response for multi-turn memory."""
+    try:
+        db.add_all(
+            [
+                AiChatMessage(session_id=session_id, role="user", content=question, intent=intent),
+                AiChatMessage(session_id=session_id, role="assistant", content=answer, intent=intent),
+            ]
+        )
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.debug("Chat history save skipped (%s: %s)", type(exc).__name__, exc)
+
+
 async def answer_question(
     db: Session,
     question: str,
@@ -159,15 +207,22 @@ async def answer_question(
     llm: LLMProvider | None = None,
     embedder: EmbeddingProvider | None = None,
     include_archived: bool = False,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
+    active_session_id = (session_id or "").strip() or str(uuid.uuid4())
+    history = get_session_history(db, active_session_id, limit=6) if session_id else []
+
     intent = classify_intent(question)
     if intent == QueryIntent.CONVERSATIONAL:
+        answer = (
+            "I am the AI Trend Explorer Intelligence Assistant. "
+            "Ask me about trending GitHub AI repositories, Hugging Face models, "
+            "star/momentum comparisons, or semantic search across indexed AI projects."
+        )
+        _save_chat_turn(db, active_session_id, question, answer, intent.value)
         return {
-            "answer": (
-                "I am the AI Trend Explorer Intelligence Assistant. "
-                "Ask me about trending GitHub AI repositories, Hugging Face models, "
-                "star/momentum comparisons, or semantic search across indexed AI projects."
-            ),
+            "session_id": active_session_id,
+            "answer": answer,
             "intent": intent.value,
             "sources": [],
             "data": [],
@@ -210,8 +265,11 @@ async def answer_question(
         )
 
     if not rows:
+        answer = "No matching trend records were found in the database for your question."
+        _save_chat_turn(db, active_session_id, question, answer, intent.value)
         return {
-            "answer": "No matching trend records were found in the database for your question.",
+            "session_id": active_session_id,
+            "answer": answer,
             "intent": intent.value,
             "sources": [],
             "data": [],
@@ -232,7 +290,13 @@ async def answer_question(
         for row in rows[:5]
     ]
     provider = llm or build_llm_provider(settings)
+    history_block = ""
+    if history:
+        formatted_turns = "\n".join(f"{t['role'].upper()}: {t['content'][:300]}" for t in history)
+        history_block = f"Recent conversation history:\n{formatted_turns}\n\n"
+
     user_prompt = (
+        f"{history_block}"
         f"User question: {question}\n\n"
         f"Intent: {intent.value}\n\n"
         f"Grounded database records (JSON):\n{json.dumps(compact_rows)}"
@@ -246,7 +310,9 @@ async def answer_question(
         logger.warning("LLM generation failed (%s: %s); returning deterministic summary.", type(exc).__name__, exc)
         answer = _format_fallback_answer(rows)
 
+    _save_chat_turn(db, active_session_id, question, answer, intent.value)
     return {
+        "session_id": active_session_id,
         "answer": answer,
         "intent": intent.value,
         "sources": sources,
