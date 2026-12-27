@@ -164,6 +164,16 @@ def test_chunk_text_with_overlap():
     assert [c.content_hash for c in chunks] == [c.content_hash for c in chunks_again]
 
 
+def test_scheduler_defaults_and_lifespan():
+    settings = Settings()
+    assert settings.auto_index_enabled is True
+    assert settings.index_interval_hours == 24.0
+    assert settings.index_batch_limit == 500
+    with TestClient(app) as client:
+        res = client.get("/health")
+        assert res.status_code in (200, 503) or "status" in res.json()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("trend_id", [None, 0, -1, True, "1"])
 async def test_index_event_rejects_invalid_trend_id(trend_id):

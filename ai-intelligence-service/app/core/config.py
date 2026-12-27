@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     chunk_size: int = 600
     chunk_overlap: int = 120
 
+    # Daily background indexing scheduler
+    auto_index_enabled: bool = True
+    index_interval_hours: float = 24.0
+    index_initial_delay_seconds: float = 60.0
+    index_batch_limit: int = 500
+
     llm_timeout_seconds: float = 90.0
 
     kafka_bootstrap_servers: str = "localhost:9092"
