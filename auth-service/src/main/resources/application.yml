@@ -44,8 +44,8 @@ springdoc:
 jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250655368566D5970}
   expiration:
-    access-token-ms: 900000     # 15 minutes
-    refresh-token-ms: 604800000  # 7 days
+    access-token-ms: ${JWT_ACCESS_EXPIRATION_MS:3600000}     # 1 hour
+    refresh-token-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000} # 7 days
 
 management:
   endpoints:

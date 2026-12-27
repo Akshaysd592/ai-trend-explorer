@@ -11,6 +11,63 @@ function getAuthHeaders(): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+let refreshPromise: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const refreshToken = localStorage.getItem('refreshToken');
+  if (!refreshToken) return null;
+
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data?.accessToken) {
+          localStorage.setItem('accessToken', data.accessToken);
+          if (data.refreshToken) {
+            localStorage.setItem('refreshToken', data.refreshToken);
+          }
+          return data.accessToken as string;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+async function fetchWithAuth(url: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      ...init.headers,
+      ...getAuthHeaders(),
+    },
+  });
+
+  if (response.status === 401) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      return fetch(url, {
+        ...init,
+        headers: {
+          ...init.headers,
+          Authorization: `Bearer ${newToken}`,
+        },
+      });
+    }
+  }
+  return response;
+}
+
 export interface AnalyzeTrendResponse {
   trendId: number;
   status: 'QUEUED' | 'ALREADY_QUEUED' | 'ALREADY_ANALYZED';
@@ -42,16 +99,28 @@ export interface StreamIntelligenceCallbacks {
   onDone?: (payload: { session_id: string; intent: string; answer: string }) => void;
 }
 
+export async function fetchIntelligenceHistory(sessionId: string): Promise<{
+  session_id: string;
+  messages: { role: 'user' | 'assistant'; content: string }[];
+}> {
+  const response = await fetchWithAuth(
+    `${API_BASE_URL}/api/v1/intelligence/chat/${encodeURIComponent(sessionId)}/history`
+  );
+  if (!response.ok) {
+    return { session_id: sessionId, messages: [] };
+  }
+  return response.json();
+}
+
 export async function askIntelligence(
   question: string,
   includeArchived: boolean,
   sessionId?: string | null
 ): Promise<IntelligenceAnswer> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/intelligence/chat`, {
+  const response = await fetchWithAuth(`${API_BASE_URL}/api/v1/intelligence/chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...getAuthHeaders(),
     },
     body: JSON.stringify({
       question,
@@ -72,11 +141,10 @@ export async function streamIntelligence(
   sessionId: string | null,
   callbacks: StreamIntelligenceCallbacks
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/intelligence/chat/stream`, {
+  const response = await fetchWithAuth(`${API_BASE_URL}/api/v1/intelligence/chat/stream`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...getAuthHeaders(),
     },
     body: JSON.stringify({
       question,
