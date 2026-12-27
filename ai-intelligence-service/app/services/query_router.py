@@ -434,12 +434,25 @@ async def stream_question(
     yield _format_sse("done", {"session_id": ctx["session_id"], "intent": ctx["intent"], "answer": answer})
 
 
+def _compact_num(val: float | int) -> str:
+    num = float(val or 0)
+    if num >= 1_000_000:
+        return f"{num / 1_000_000:.1f}M"
+    if num >= 1_000:
+        return f"{num / 1_000:.1f}k"
+    return str(int(num))
+
+
 def _format_fallback_answer(rows: list[dict[str, Any]]) -> str:
-    lines = ["Here are the matching trends from the database:"]
-    for row in rows[:5]:
+    lines = ["**Top matching AI trends:**", ""]
+    for idx, row in enumerate(rows[:5], start=1):
+        metric_label = "likes" if row.get("source") == "HUGGING_FACE" else "stars"
+        summary = (row.get("ai_summary") or row.get("description") or "").strip()
+        if len(summary) > 140:
+            summary = summary[:137].rsplit(" ", 1)[0] + "..."
         lines.append(
-            f"- {row['title']} ({row['source']}, {row.get('trend_status', 'CURRENT')}, "
-            f"★ {row['stars']}, score {row['trend_score']:.1f}): "
-            f"{row.get('ai_summary') or row.get('description') or ''}"
+            f"{idx}. **{row['title']}** · {_compact_num(row.get('stars', 0))} {metric_label} · Score {_compact_num(row.get('trend_score', 0))}"
         )
+        if summary:
+            lines.append(f"   {summary}")
     return "\n".join(lines)
