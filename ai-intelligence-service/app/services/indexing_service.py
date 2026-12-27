@@ -10,10 +10,12 @@ from app.core.config import Settings
 from app.db.models import AiDocumentChunk, TrendReadModel
 from app.services.chunking import chunk_text_with_overlap
 from app.services.embedding_factory import EmbeddingProvider, build_embedding_provider
+from app.services.readme_fetcher import fetch_readme_text
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_SOURCE_TYPE = "trend_profile"
+README_SOURCE_TYPE = "readme"
 
 
 def build_trend_document(trend: TrendReadModel) -> str:
@@ -32,6 +34,84 @@ def build_trend_document(trend: TrendReadModel) -> str:
     return "\n".join(parts)
 
 
+async def _upsert_source_chunks(
+    db: Session,
+    trend_id: int,
+    source_type: str,
+    text: str,
+    settings: Settings,
+    provider: EmbeddingProvider,
+) -> tuple[int, int, int]:
+    """Chunk, embed, and atomically upsert chunks for one (trend_id, source_type)."""
+    chunks = chunk_text_with_overlap(
+        text,
+        chunk_size=settings.chunk_size,
+        chunk_overlap=settings.chunk_overlap,
+    )
+
+    existing_rows = {
+        row.chunk_index: row
+        for row in db.scalars(
+            select(AiDocumentChunk).where(
+                AiDocumentChunk.trend_id == trend_id,
+                AiDocumentChunk.source_type == source_type,
+            )
+        ).all()
+    }
+
+    created = updated = skipped = 0
+    for chunk in chunks:
+        existing = existing_rows.get(chunk.chunk_index)
+        if existing and existing.content_hash == chunk.content_hash:
+            skipped += 1
+            continue
+
+        vector = await provider.embed(chunk.content)
+        if len(vector) != settings.embedding_dimension:
+            raise ValueError(
+                f"Embedding dimension mismatch: expected {settings.embedding_dimension}, got {len(vector)}"
+            )
+
+        if existing:
+            existing.content = chunk.content
+            existing.content_hash = chunk.content_hash
+            existing.embedding = vector
+            updated += 1
+        else:
+            stmt = (
+                pg_insert(AiDocumentChunk)
+                .values(
+                    trend_id=trend_id,
+                    source_type=source_type,
+                    chunk_index=chunk.chunk_index,
+                    content=chunk.content,
+                    content_hash=chunk.content_hash,
+                    embedding=vector,
+                    created_at=datetime.utcnow(),
+                )
+                .on_conflict_do_update(
+                    index_elements=["trend_id", "source_type", "chunk_index"],
+                    set_={
+                        "content": chunk.content,
+                        "content_hash": chunk.content_hash,
+                        "embedding": vector,
+                    },
+                )
+            )
+            db.execute(stmt)
+            created += 1
+
+    # Remove stale chunks if the document shrank
+    db.execute(
+        delete(AiDocumentChunk).where(
+            AiDocumentChunk.trend_id == trend_id,
+            AiDocumentChunk.source_type == source_type,
+            AiDocumentChunk.chunk_index >= len(chunks),
+        )
+    )
+    return created, updated, skipped
+
+
 async def index_trend_chunks(
     db: Session,
     settings: Settings,
@@ -39,7 +119,7 @@ async def index_trend_chunks(
     limit: int = 200,
     embedder: EmbeddingProvider | None = None,
 ) -> dict[str, int]:
-    """Chunk and embed trends into ai_document_chunks with content-hash deduplication."""
+    """Chunk and embed trends (plus READMEs/model cards) with content-hash deduplication."""
     provider = embedder or build_embedding_provider(settings)
 
     stmt = select(TrendReadModel).order_by(TrendReadModel.trend_score.desc())
@@ -56,72 +136,33 @@ async def index_trend_chunks(
     chunks_skipped = 0
 
     for trend in trends:
-        doc_text = build_trend_document(trend)
-        chunks = chunk_text_with_overlap(
-            doc_text,
-            chunk_size=settings.chunk_size,
-            chunk_overlap=settings.chunk_overlap,
+        c, u, s = await _upsert_source_chunks(
+            db, trend.id, DEFAULT_SOURCE_TYPE, build_trend_document(trend), settings, provider
         )
+        chunks_created += c
+        chunks_updated += u
+        chunks_skipped += s
 
-        existing_rows = {
-            row.chunk_index: row
-            for row in db.scalars(
-                select(AiDocumentChunk).where(
-                    AiDocumentChunk.trend_id == trend.id,
-                    AiDocumentChunk.source_type == DEFAULT_SOURCE_TYPE,
-                )
-            ).all()
-        }
-
-        for chunk in chunks:
-            existing = existing_rows.get(chunk.chunk_index)
-            if existing and existing.content_hash == chunk.content_hash:
-                chunks_skipped += 1
-                continue
-
-            vector = await provider.embed(chunk.content)
-            if len(vector) != settings.embedding_dimension:
-                raise ValueError(
-                    f"Embedding dimension mismatch: expected {settings.embedding_dimension}, got {len(vector)}"
-                )
-
-            if existing:
-                existing.content = chunk.content
-                existing.content_hash = chunk.content_hash
-                existing.embedding = vector
-                chunks_updated += 1
-            else:
-                stmt = (
-                    pg_insert(AiDocumentChunk)
-                    .values(
-                        trend_id=trend.id,
-                        source_type=DEFAULT_SOURCE_TYPE,
-                        chunk_index=chunk.chunk_index,
-                        content=chunk.content,
-                        content_hash=chunk.content_hash,
-                        embedding=vector,
-                        created_at=datetime.utcnow(),
-                    )
-                    .on_conflict_do_update(
-                        index_elements=["trend_id", "source_type", "chunk_index"],
-                        set_={
-                            "content": chunk.content,
-                            "content_hash": chunk.content_hash,
-                            "embedding": vector,
-                        },
-                    )
-                )
-                db.execute(stmt)
-                chunks_created += 1
-
-        # Remove stale chunks if the document shrank
-        db.execute(
-            delete(AiDocumentChunk).where(
-                AiDocumentChunk.trend_id == trend.id,
-                AiDocumentChunk.source_type == DEFAULT_SOURCE_TYPE,
-                AiDocumentChunk.chunk_index >= len(chunks),
+        if settings.index_readme_enabled:
+            readme_text = await fetch_readme_text(
+                trend.source,
+                trend.repository_url,
+                max_chars=settings.readme_max_chars,
+                timeout=settings.readme_fetch_timeout_seconds,
             )
-        )
+            if readme_text:
+                rc, ru, rs = await _upsert_source_chunks(
+                    db,
+                    trend.id,
+                    README_SOURCE_TYPE,
+                    f"Project: {trend.title}\n{readme_text}",
+                    settings,
+                    provider,
+                )
+                chunks_created += rc
+                chunks_updated += ru
+                chunks_skipped += rs
+
         trends_processed += 1
 
     db.commit()
@@ -138,8 +179,10 @@ def search_similar_chunks(
     query_embedding: list[float],
     limit: int = 6,
     include_archived: bool = False,
+    language: str | None = None,
+    source: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Run pgvector cosine similarity search joined with live trend metadata."""
+    """Run pgvector cosine similarity search with optional SQL metadata pre-filters."""
     distance_expr = AiDocumentChunk.embedding.cosine_distance(query_embedding).label("distance")
     stmt = (
         select(AiDocumentChunk, TrendReadModel, distance_expr)
@@ -149,6 +192,10 @@ def search_similar_chunks(
     )
     if not include_archived:
         stmt = stmt.where(TrendReadModel.trend_status == "CURRENT")
+    if language:
+        stmt = stmt.where(TrendReadModel.language.ilike(language))
+    if source:
+        stmt = stmt.where(TrendReadModel.source == source.upper())
     rows = db.execute(stmt).all()
     return [
         {

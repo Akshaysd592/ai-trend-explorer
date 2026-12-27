@@ -50,3 +50,18 @@ class AiDocumentChunk(Base):
     content_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(get_settings().embedding_dimension))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AiChatMessage(Base):
+    """Stores multi-turn chat history keyed by session_id."""
+
+    __tablename__ = "ai_chat_messages"
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    session_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    intent: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

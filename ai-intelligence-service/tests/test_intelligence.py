@@ -6,12 +6,14 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.config import Settings
-from app.db.models import TrendReadModel
+from app.db.models import AiChatMessage, TrendReadModel
 from app.db.session import get_db
 from app.indexer_worker import _index_event
 from app.main import app
 from app.services import query_router, sql_analytics
+from app.services.cache import TTLCache
 from app.services.chunking import chunk_text_with_overlap
+from app.services.readme_fetcher import build_raw_readme_url, clean_markdown_text
 
 
 def _create_test_session():
@@ -20,8 +22,9 @@ def _create_test_session():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    # Create only the trends read table (SQLite does not support pgvector's VECTOR type)
+    # Create tables without pgvector's VECTOR type (SQLite does not support VECTOR)
     TrendReadModel.__table__.create(bind=engine)
+    AiChatMessage.__table__.create(bind=engine)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     db = SessionLocal()
     now = datetime.utcnow()
@@ -164,8 +167,110 @@ def test_chunk_text_with_overlap():
     assert [c.content_hash for c in chunks] == [c.content_hash for c in chunks_again]
 
 
+def test_scheduler_defaults_and_lifespan():
+    settings = Settings()
+    assert settings.auto_index_enabled is True
+    assert settings.index_interval_hours == 24.0
+    assert settings.index_batch_limit == 500
+    with TestClient(app) as client:
+        res = client.get("/health")
+        assert res.status_code in (200, 503) or "status" in res.json()
+
+
+def test_readme_url_resolution_and_cleaning():
+    assert (
+        build_raw_readme_url("GITHUB", "https://github.com/ollama/ollama")
+        == "https://raw.githubusercontent.com/ollama/ollama/HEAD/README.md"
+    )
+    assert (
+        build_raw_readme_url("HUGGING_FACE", "https://huggingface.co/BAAI/bge-m3")
+        == "https://huggingface.co/BAAI/bge-m3/raw/main/README.md"
+    )
+    assert build_raw_readme_url("GITHUB", None) is None
+
+    raw = "# Title\n![badge](https://img.shields.io/badge.svg)\n<p>Run <b>local</b> [LLMs](https://ollama.com).</p>"
+    cleaned = clean_markdown_text(raw)
+    assert "badge.svg" not in cleaned
+    assert "<p>" not in cleaned
+    assert "Run local LLMs." in cleaned
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("trend_id", [None, 0, -1, True, "1"])
 async def test_index_event_rejects_invalid_trend_id(trend_id):
     with pytest.raises(ValueError, match="positive integer trendId"):
         await _index_event({"trendId": trend_id})
+
+
+def test_multi_turn_session_history():
+    db = _create_test_session()
+
+    def override_get_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        client = TestClient(app)
+        res1 = client.post("/api/v1/intelligence/chat", json={"question": "who are you"})
+        assert res1.status_code == 200
+        session_id = res1.json()["session_id"]
+        assert session_id
+
+        res2 = client.post(
+            "/api/v1/intelligence/chat",
+            json={"question": "Show the top GitHub repositories by stars", "session_id": session_id},
+        )
+        assert res2.status_code == 200
+        assert res2.json()["session_id"] == session_id
+
+        hist = client.get(f"/api/v1/intelligence/chat/{session_id}/history")
+        assert hist.status_code == 200
+        messages = hist.json()["messages"]
+        assert len(messages) == 4
+        assert messages[0]["role"] == "user"
+        assert messages[1]["role"] == "assistant"
+        assert messages[2]["content"] == "Show the top GitHub repositories by stars"
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+
+
+def test_chat_stream_endpoint():
+    db = _create_test_session()
+
+    def override_get_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        client = TestClient(app)
+        with client.stream("POST", "/api/v1/intelligence/chat/stream", json={"question": "who are you"}) as res:
+            assert res.status_code == 200
+            assert "text/event-stream" in res.headers["content-type"]
+            body = "".join(res.iter_text())
+            assert "event: metadata" in body
+            assert "event: token" in body
+            assert "event: done" in body
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+
+
+def test_ttl_cache_and_source_extraction():
+    cache = TTLCache(max_entries=2, default_ttl_seconds=60.0)
+    cache.set("k1", "v1")
+    cache.set("k2", "v2")
+    assert cache.get("k1") == "v1"
+    cache.set("k3", "v3")
+    assert cache.get("k2") is None  # LRU evicted
+    assert cache.get("k3") == "v3"
+
+    assert query_router._extract_source("Top GitHub repos") == "GITHUB"
+    assert query_router._extract_source("Trending Hugging Face models") == "HUGGING_FACE"
+    assert query_router._extract_source("Explain RAG") is None

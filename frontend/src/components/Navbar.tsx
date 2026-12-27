@@ -16,8 +16,6 @@ export const Navbar: React.FC = () => {
   const { isAuthenticated, user } = useSelector((state: RootState) => state.auth);
   const { mutate: triggerIngest, isPending: isSyncing } = useIngestTrends();
   const [syncStatusMessage, setSyncStatusMessage] = useState<string | null>(null);
-  // Prevent hydration mismatch: auth state comes from localStorage (client-only).
-  // Render auth-sensitive UI only after the component mounts on the client.
   const hasMounted = useHasMounted();
   const isAdmin = Boolean(user?.roles?.includes('ROLE_ADMIN'));
 

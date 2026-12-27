@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -9,6 +10,7 @@ from app.core.config import Settings, get_settings
 from app.core.security import verify_internal_service_token
 from app.db.session import get_db
 from app.services import indexing_service, query_router, sql_analytics
+from app.services.cache import analytics_cache, chat_cache, make_cache_key
 
 router = APIRouter()
 
@@ -16,6 +18,7 @@ router = APIRouter()
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=1000)
     include_archived: bool = False
+    session_id: str | None = Field(default=None, max_length=64)
 
 
 class SourceReference(BaseModel):
@@ -31,6 +34,7 @@ class SourceReference(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    session_id: str
     answer: str
     intent: str
     sources: list[SourceReference]
@@ -70,7 +74,47 @@ async def chat_with_trends(
         question=payload.question,
         settings=settings,
         include_archived=payload.include_archived,
+        session_id=payload.session_id,
     )
+
+
+@router.post(
+    "/api/v1/intelligence/chat/stream",
+    dependencies=[Depends(verify_internal_service_token)],
+    tags=["Intelligence"],
+)
+async def stream_chat_with_trends(
+    payload: ChatRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    return StreamingResponse(
+        query_router.stream_question(
+            db=db,
+            question=payload.question,
+            settings=settings,
+            include_archived=payload.include_archived,
+            session_id=payload.session_id,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get(
+    "/api/v1/intelligence/chat/{session_id}/history",
+    dependencies=[Depends(verify_internal_service_token)],
+    tags=["Intelligence"],
+)
+def get_chat_history(
+    session_id: str,
+    limit: int = Query(default=20, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    return {
+        "session_id": session_id,
+        "messages": query_router.get_session_history(db=db, session_id=session_id, limit=limit),
+    }
 
 
 @router.post(
@@ -84,12 +128,15 @@ async def index_trends(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    return await indexing_service.index_trend_chunks(
+    result = await indexing_service.index_trend_chunks(
         db=db,
         settings=settings,
         trend_id=trend_id,
         limit=limit,
     )
+    analytics_cache.clear()
+    chat_cache.clear()
+    return result
 
 
 @router.get(
@@ -103,11 +150,17 @@ def top_github_repositories(
     include_archived: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
-    return {
+    key = make_cache_key("top-repos", limit, language or "", include_archived)
+    cached = analytics_cache.get(key)
+    if cached is not None:
+        return cached
+    payload = {
         "items": sql_analytics.get_top_github_repositories(
             db=db, limit=limit, language=language, include_archived=include_archived
         )
     }
+    analytics_cache.set(key, payload)
+    return payload
 
 
 @router.get(
@@ -120,8 +173,14 @@ def trending_huggingface_models(
     include_archived: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
-    return {
+    key = make_cache_key("trending-models", limit, include_archived)
+    cached = analytics_cache.get(key)
+    if cached is not None:
+        return cached
+    payload = {
         "items": sql_analytics.get_trending_huggingface_models(
             db=db, limit=limit, include_archived=include_archived
         )
     }
+    analytics_cache.set(key, payload)
+    return payload
