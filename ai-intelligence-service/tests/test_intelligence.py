@@ -11,6 +11,7 @@ from app.db.session import get_db
 from app.indexer_worker import _index_event
 from app.main import app
 from app.services import query_router, sql_analytics
+from app.services.cache import TTLCache
 from app.services.chunking import chunk_text_with_overlap
 from app.services.readme_fetcher import build_raw_readme_url, clean_markdown_text
 
@@ -259,3 +260,17 @@ def test_chat_stream_endpoint():
     finally:
         app.dependency_overrides.clear()
         db.close()
+
+
+def test_ttl_cache_and_source_extraction():
+    cache = TTLCache(max_entries=2, default_ttl_seconds=60.0)
+    cache.set("k1", "v1")
+    cache.set("k2", "v2")
+    assert cache.get("k1") == "v1"
+    cache.set("k3", "v3")
+    assert cache.get("k2") is None  # LRU evicted
+    assert cache.get("k3") == "v3"
+
+    assert query_router._extract_source("Top GitHub repos") == "GITHUB"
+    assert query_router._extract_source("Trending Hugging Face models") == "HUGGING_FACE"
+    assert query_router._extract_source("Explain RAG") is None

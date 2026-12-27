@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.db.models import AiChatMessage
 from app.services import indexing_service, sql_analytics
+from app.services.cache import chat_cache, make_cache_key
 from app.services.embedding_factory import EmbeddingProvider, build_embedding_provider
 from app.services.llm_factory import LLMProvider, build_llm_provider
 
@@ -94,6 +95,15 @@ def _extract_language(question: str) -> str | None:
     return None
 
 
+def _extract_source(question: str) -> str | None:
+    q = question.lower()
+    if "github" in q:
+        return "GITHUB"
+    if "hugging face" in q or "huggingface" in q:
+        return "HUGGING_FACE"
+    return None
+
+
 def _retrieve_structured_evidence(
     db: Session,
     question: str,
@@ -148,7 +158,12 @@ async def _retrieve_vector_evidence(
         provider = embedder or build_embedding_provider(settings)
         query_embedding = await provider.embed(question)
         matches = indexing_service.search_similar_chunks(
-            db, query_embedding, limit=6, include_archived=include_archived
+            db,
+            query_embedding,
+            limit=6,
+            include_archived=include_archived,
+            language=_extract_language(question),
+            source=_extract_source(question),
         )
         return [m for m in matches if m["similarity"] >= MIN_VECTOR_SIMILARITY]
     except Exception as exc:
@@ -323,6 +338,13 @@ async def answer_question(
     include_archived: bool = False,
     session_id: str | None = None,
 ) -> dict[str, Any]:
+    cache_key = None
+    if not session_id and llm is None and embedder is None:
+        cache_key = make_cache_key("chat", question, include_archived)
+        cached = chat_cache.get(cache_key)
+        if cached is not None:
+            return {**cached, "session_id": str(uuid.uuid4())}
+
     ctx = await _prepare_chat_context(
         db=db,
         question=question,
@@ -351,13 +373,16 @@ async def answer_question(
         answer = _format_fallback_answer(ctx["rows"])
 
     _save_chat_turn(db, ctx["session_id"], question, answer, ctx["intent"])
-    return {
+    result = {
         "session_id": ctx["session_id"],
         "answer": answer,
         "intent": ctx["intent"],
         "sources": ctx["sources"],
         "data": ctx["rows"],
     }
+    if cache_key is not None:
+        chat_cache.set(cache_key, result)
+    return result
 
 
 async def stream_question(

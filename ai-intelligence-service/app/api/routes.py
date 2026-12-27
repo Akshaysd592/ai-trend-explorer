@@ -10,6 +10,7 @@ from app.core.config import Settings, get_settings
 from app.core.security import verify_internal_service_token
 from app.db.session import get_db
 from app.services import indexing_service, query_router, sql_analytics
+from app.services.cache import analytics_cache, chat_cache, make_cache_key
 
 router = APIRouter()
 
@@ -127,12 +128,15 @@ async def index_trends(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    return await indexing_service.index_trend_chunks(
+    result = await indexing_service.index_trend_chunks(
         db=db,
         settings=settings,
         trend_id=trend_id,
         limit=limit,
     )
+    analytics_cache.clear()
+    chat_cache.clear()
+    return result
 
 
 @router.get(
@@ -146,11 +150,17 @@ def top_github_repositories(
     include_archived: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
-    return {
+    key = make_cache_key("top-repos", limit, language or "", include_archived)
+    cached = analytics_cache.get(key)
+    if cached is not None:
+        return cached
+    payload = {
         "items": sql_analytics.get_top_github_repositories(
             db=db, limit=limit, language=language, include_archived=include_archived
         )
     }
+    analytics_cache.set(key, payload)
+    return payload
 
 
 @router.get(
@@ -163,8 +173,14 @@ def trending_huggingface_models(
     include_archived: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
-    return {
+    key = make_cache_key("trending-models", limit, include_archived)
+    cached = analytics_cache.get(key)
+    if cached is not None:
+        return cached
+    payload = {
         "items": sql_analytics.get_trending_huggingface_models(
             db=db, limit=limit, include_archived=include_archived
         )
     }
+    analytics_cache.set(key, payload)
+    return payload
