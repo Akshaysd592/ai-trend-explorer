@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
-import "./globals.css";
-import { Providers } from "./providers";
-import { Navbar } from "@/components/Navbar";
+import type { Metadata } from 'next';
+import './globals.css';
+import { Providers } from './providers';
+import { Navbar } from '@/components/Navbar';
 
 export const metadata: Metadata = {
-  title: "AI Trend Explorer - Microservices Dashboard",
-  description: "Enterprise Java Full Stack AI Trend Aggregator & Analyzer",
+  title: 'AI Trend Explorer — AI Repository & Model Intelligence',
+  description: 'Discover trending GitHub AI repositories and Hugging Face models with momentum analytics and grounded RAG chat.',
 };
 
 export default function RootLayout({
@@ -14,8 +14,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500 selection:text-slate-950">
+    <html lang="en">
+      <body className="min-h-screen bg-white font-sans text-[#10202E] antialiased selection:bg-[#1457D9] selection:text-white">
         <Providers>
           <Navbar />
           <main>{children}</main>

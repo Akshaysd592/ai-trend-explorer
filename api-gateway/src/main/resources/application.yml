@@ -17,7 +17,7 @@ spring:
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOrigins: ${ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+            allowedOriginPatterns: ${ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,http://[::1]:*}
             allowedMethods:
               - GET
               - POST
@@ -104,3 +104,7 @@ management:
 
 jwt:
   secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250655368566D5970}
+
+internal:
+  service:
+    token: ${INTERNAL_SERVICE_TOKEN:dev-internal-service-token-change-in-prod}

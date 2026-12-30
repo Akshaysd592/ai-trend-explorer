@@ -5,16 +5,36 @@ Enterprise Java Full Stack AI Trend Aggregator & Analyzer.
 ## 🖼️ UI Preview
 
 <p align="center">
-  <img src="frontend/public/home-nav-dashboard.png" alt="AI Trend Explorer home dashboard" width="100%">
+  <b>1. Product Home Page (Guest View)</b><br/><br/>
+  <kbd><img src="frontend/public/Homepage.png" alt="AI Trend Explorer product home page" width="100%"></kbd>
 </p>
+
+<br/>
+
 <p align="center">
-  <img src="frontend/public/trend-image-details.png" alt="AI trend detail and analysis" width="70%">
+  <b>2. Airy Spotlight Dashboard &amp; Filter Rail</b><br/><br/>
+  <kbd><img src="frontend/public/Home%20Product%20Details.png" alt="AI Trend Explorer Airy Spotlight dashboard" width="100%"></kbd>
 </p>
+
+<br/>
+
 <p align="center">
-  <img src="frontend/public/home-ai-chat.png" alt="AI trend assistant and trend cards" width="70%">
+  <b>3. Trend Cards Grid</b><br/><br/>
+  <kbd><img src="frontend/public/product%20cards.png" alt="AI Trend Explorer trend cards grid" width="85%"></kbd>
 </p>
+
+<br/>
+
 <p align="center">
-  <img src="frontend/public/home-ai-chat-2.png" alt="AI trend assistant follow-up view" width="70%">
+  <b>4. Trend Details &amp; On-Demand AI Analysis</b><br/><br/>
+  <kbd><img src="frontend/public/details%20product.png" alt="AI trend detail and analysis" width="85%"></kbd>
+</p>
+
+<br/>
+
+<p align="center">
+  <b>5. AI Trend Assistant (Streaming RAG + Multi-Turn Chat)</b><br/><br/>
+  <kbd><img src="frontend/public/ai%20assistant.png" alt="AI Trend Assistant streaming chat" width="55%"></kbd>
 </p>
 
 
@@ -242,13 +262,16 @@ com.aitrend.trend/
 |---|---|---|---|
 | `POST` | `/api/v1/analysis/trend/{id}` | None | Trigger on-demand Gemini AI analysis for a specific trend |
 
-### 4. AI Intelligence Service
+### 4. AI Intelligence Service (`/api/v1/intelligence`)
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/v1/intelligence/chat` | Answer a question from trend data; accepts `include_archived` |
-| `GET` | `/api/v1/intelligence/analytics/top-repos` | Top GitHub projects; accepts `include_archived` |
-| `GET` | `/api/v1/intelligence/analytics/trending-models` | Top Hugging Face models; accepts `include_archived` |
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/intelligence/chat` | Bearer | Multi-turn RAG + SQL chat; accepts `include_archived`, `session_id` |
+| `POST` | `/api/v1/intelligence/chat/stream` | Bearer | Real-time SSE token streaming (`metadata`, `token`, `done`) |
+| `GET` | `/api/v1/intelligence/chat/{session_id}/history` | Bearer | Retrieve recent conversation turns for a session |
+| `POST` | `/api/v1/intelligence/index` | Admin | Trigger overlapping chunk & README indexing (`ROLE_ADMIN`) |
+| `GET` | `/api/v1/intelligence/analytics/top-repos` | Bearer | Top GitHub projects (TTL cached); accepts `language`, `include_archived` |
+| `GET` | `/api/v1/intelligence/analytics/trending-models` | Bearer | Top Hugging Face models (TTL cached); accepts `include_archived` |
 
 ---
 
